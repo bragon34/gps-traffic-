@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<!-- GPS Track · versión V1.18 (funciona con Codigo.gs V1.17: no hubo cambios en el Apps Script) -->
+<!-- GPS Track · versión V1.19 (funciona con Codigo.gs V1.17: no hubo cambios en el Apps Script) -->
 <title>Clientes + Mi ubicación GPS</title>
 
 <!-- Leaflet -->
@@ -1127,7 +1127,7 @@
 
     <div class="header">
 
-        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.18</small></h1>
+        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.19</small></h1>
 
         <p>
             Carga un CSV con columnas <strong>Nombre, lat, lon</strong> (puede tener también una columna
@@ -1248,6 +1248,8 @@
                         <button class="btn excel" id="btnConectarSheet">🔌 Conectar</button>
                         <button class="btn secondary" id="btnVerDatos" type="button">👁 Mostrar (1 vez)</button>
                         <button class="btn secondary" id="btnCancelarCambio" type="button" style="display:none">✖ Cancelar</button>
+                        <button class="btn secondary" id="btnOlvidarGuardado" type="button" style="display:none"
+                                title="Borra la URL y la clave guardadas en este dispositivo (útil si quedó un link viejo o equivocado)">🗑️ Olvidar URL y clave guardadas</button>
                         <label style="display:flex; align-items:center; gap:6px; font-size:13px; color:#334155; margin:0">
                             <input type="checkbox" id="sheetRecordar" checked> Recordar en este dispositivo
                         </label>
@@ -4888,15 +4890,30 @@
         const cred = credPrueba || credSheet;
         const url = (cred.url || "").trim();
 
-        if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) {
-            throw new Error("La URL no parece de Apps Script (debe empezar por https://script.google.com/...)");
+        // V1.19: solo se acepta el link de la Aplicación web (termina en /exec).
+        // El link del editor (/home/projects/...), el de prueba (/dev) o el
+        // de "googleusercontent...echo" no sirven y daban "Failed to fetch".
+        if (!/^https:\/\/script\.google\.com\/(a\/macros\/[^\/]+|macros)\/s\/[\w-]+\/exec$/.test(url)) {
+            let pista = "Debe ser https://script.google.com/macros/s/.../exec (cópiala en Implementar → Gestionar implementaciones → URL de la aplicación web).";
+            if (/\/home\/projects\//.test(url)) pista = "Pegaste el link del EDITOR. " + pista;
+            else if (/\/dev$/.test(url)) pista = "Pegaste el link de PRUEBA (/dev). " + pista;
+            else if (/googleusercontent/.test(url)) pista = "Pegaste el link temporal (googleusercontent). " + pista;
+            throw new Error("La URL no es la de la Aplicación web. " + pista);
         }
 
-        const respuesta = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({ ...datos, clave: (cred.clave || "").trim() })
-        });
+        let respuesta;
+
+        try {
+            respuesta = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ ...datos, clave: (cred.clave || "").trim() })
+            });
+        } catch (e) {
+            throw new Error("Failed to fetch: el script no respondió. Revisa que esa URL sea la de la implementación ACTIVA " +
+                "(no una archivada), con acceso 'Cualquier usuario', y que tengas internet. " +
+                "Si quedó un link viejo guardado, usa 🗑️ Olvidar URL y clave guardadas.");
+        }
 
         const texto = await respuesta.text();
         let json;
@@ -5032,8 +5049,48 @@
         sheetConfig.style.display = mostrar ? "" : "none";
         sheetConectadoBar.style.display = mostrar ? "none" : "";
         btnCancelarCambio.style.display = (mostrar && sheetConectado) ? "" : "none";
+        actualizarBotonOlvidarGuardado();
         ocultarTexto();
     }
+
+    // V1.19: "Olvidar" también visible SIN estar conectado (si la conexión
+    // guardada falla, antes no había cómo borrarla).
+    const btnOlvidarGuardado = document.getElementById("btnOlvidarGuardado");
+
+    function hayCredGuardadas() {
+        return !!(leerGuardado("gpsTrack.sheetURL") || leerGuardado("gpsTrack.sheetClave") || credSheet.url || credSheet.clave);
+    }
+
+    function actualizarBotonOlvidarGuardado() {
+        btnOlvidarGuardado.style.display = hayCredGuardadas() ? "" : "none";
+    }
+
+    function olvidarConexion() {
+
+        borrarLocal("gpsTrack.sheetURL");
+        borrarLocal("gpsTrack.sheetClave");
+
+        credSheet = { url: "", clave: "" };
+        limpiarCamposCredenciales();
+        sheetConectado = false;
+        filaExcelSeleccionada = null;
+        excelResultados.innerHTML = "";
+        excelHoja.innerHTML = "";
+        excelHoja.disabled = true;
+        excelCodigo.disabled = true;
+        excelCampo.disabled = true;
+        excelCodigo.value = "";
+        datosArchivoSheet = { url: "", gids: {} };
+
+        mostrarConfigSheet(true);
+        actualizarEstadoExcel();
+        mensajeExcel("🚪 Desconectado. La URL y la clave se borraron de este dispositivo. Pega la URL /exec nueva y la clave.", "warning");
+    }
+
+    btnOlvidarGuardado.addEventListener("click", () => {
+        if (!confirm("¿Borrar la URL y la clave guardadas en este dispositivo?")) return;
+        olvidarConexion();
+    });
 
     btnVerDatos.addEventListener("click", () => {
 
@@ -5078,25 +5135,7 @@
     document.getElementById("btnOlvidarConexion").addEventListener("click", () => {
 
         if (!confirm("¿Desconectar y borrar la URL y la clave de este dispositivo?")) return;
-
-        borrarLocal("gpsTrack.sheetURL");
-        borrarLocal("gpsTrack.sheetClave");
-
-        credSheet = { url: "", clave: "" };
-        limpiarCamposCredenciales();
-        sheetConectado = false;
-        filaExcelSeleccionada = null;
-        excelResultados.innerHTML = "";
-        excelHoja.innerHTML = "";
-        excelHoja.disabled = true;
-        excelCodigo.disabled = true;
-        excelCampo.disabled = true;
-        excelCodigo.value = "";
-        datosArchivoSheet = { url: "", gids: {} };
-
-        mostrarConfigSheet(true);
-        actualizarEstadoExcel();
-        mensajeExcel("🚪 Desconectado. La URL y la clave se borraron de este dispositivo.", "warning");
+        olvidarConexion();
     });
 
     excelHoja.addEventListener("change", () => {
@@ -5371,6 +5410,7 @@
 
     // Conectar automáticamente si ya hay URL y clave guardadas.
     actualizarBotonVer();
+    actualizarBotonOlvidarGuardado();
 
     if (credSheet.url && credSheet.clave) {
         conectarSheet(null);
