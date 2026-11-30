@@ -1,111 +1,187 @@
-# 📍 GPS Track – Clientes + Mi ubicación GPS
+# 📍 GPS Track — Clientes + Mi ubicación GPS
 
-Página web para ubicar clientes en un mapa, medir la distancia desde tu posición GPS, calcular rutas y actualizar las coordenadas de cada cliente en Google Sheets.
+Página web para recorrer y visitar clientes en terreno desde el celular: carga un CSV con coordenadas, muestra tu posición GPS en tiempo real, arma rutas de visita y permite guardar la ubicación de cada cliente directamente en Google Sheets.
+
+**Versión actual:** V1.19 · funciona con **Codigo.gs V1.17**
+**Publicada en:** https://bragon34.github.io/gps-traffic-/
 
 ---
 
-## 🆕 Última versión: V1.18 — Iniciar ruta y progreso guardado
+## ✨ Funciones
 
-**Archivo:** `ruta_gps_v1.18.html` (usa el mismo `Codigo.gs` V1.17, no hay que volver a publicarlo)
+### Mapa y GPS
+- Posición GPS en tiempo real, con círculo de precisión.
+- Mapa de calles (OpenStreetMap) y satelital (Esri), zoom hasta 22.
+- Pausa automática del GPS tras 5 min sin movimiento (ahorro de batería) y botón para pausar/reanudar.
+- Botón **📋 Copiar lat, lon** de la ubicación actual.
+- **⛶ Ampliar mapa** a pantalla completa (el botón "atrás" del celular lo cierra).
+- Carga de barrios desde **KML/KMZ** (cada barrio con su color).
 
-**Visitados**
-- 🔴 Pin **rojo** al marcar visitado y azul otra vez con *Deshacer*. En rutas serpentina, el círculo se rellena con un tono oscuro del color de **su** ruta, con ✓.
-- ➖ Sin línea GPS hacia los visitados, tampoco al mostrar rutas ocultas o al usar *Quitar rutas*.
-- ⚠️ *Visitado* sin señal GPS pregunta antes de marcar.
+### Clientes
+- Carga de **CSV** con columnas `Nombre, lat, lon` (los encabezados se detectan aunque varíen: `cliente`, `latitud`, `longitud`, `lng`...).
+- Cada cliente recibe un **#ID** (número de fila del CSV). El buscador acepta nombre o `#ID`.
+- Lista ordenada por distancia, con línea punteada desde tu posición a cada cliente pendiente.
+- **Visitado:** marca al cliente, copia tu ubicación al portapapeles y cambia su pin a rojo. Se puede deshacer o **♻️ Reiniciar visitados**.
 
-**▶ Iniciar ruta** (botón en cada ruta)
-- 🧭 El camino se pide **una sola vez** al servidor gratuito. Si no responde, usa líneas rectas sin reintentar.
-- ➡️ Flechas sobre el camino; el tramo hacia la siguiente parada va resaltado y es la única línea GPS visible.
-- 📟 Indicador con parada, distancia, precisión del GPS y flecha hacia la parada. Botones: **Visitado, Saltar, Seguirme, Terminar**.
-- 📍 **Aviso de llegada** (5 m, configurable): al tocarlo copia la ubicación y marca visitado. Nunca se marca solo.
-- 🔋 Sin pausa por inactividad y con la pantalla encendida mientras dura la ruta (requiere https).
+### Rutas
+- **🧭 Ruta óptima:** orden de visita por calles reales (servidor OSRM gratuito, máx. 40 paradas).
+- **🐍 Rutas serpentina:** agrupa los clientes por cercanía y los recorre por franjas, sin volver atrás. Configurable: distancia máx. entre vecinos y mínimo de puntos por ruta. Los puntos aislados van en una ruta aparte.
+- **✏️ Mis trazos:** dibujas a mano por dónde caminas y los clientes se ordenan según el trazo. Se pueden reordenar, invertir, editar, guardar con nombre y exportar/importar en KML. También se puede asignar un cliente a un trazo a mano desde su marcador.
+- Cada ruta se puede ocultar, ver sola, **🛣️ trazar por calles** o abrir en **Google Maps** (siguientes 10 paradas).
+- **Recorrido:** 🚶 a pie (incluye peatonales y escaleras) o 🚗 en carro/moto.
 
-**Progreso guardado**
-- 💾 Si la página se cierra, vuelven solos la lista, los visitados, las rutas y la ruta en curso. Antes de cerrar con una ruta iniciada, el navegador pregunta.
-- 📂 El mismo CSV conserva los visitados; uno distinto empieza de cero.
+### Navegación (▶ Iniciar ruta)
+- Banner tipo Google Maps con la siguiente parada, distancia y flecha de dirección.
+- **Aviso de llegada** (radio configurable, 5 m por defecto) con vibración; al tocarlo se marca visitado.
+- Botones: ✅ Visitado · ⏭ Saltar · 🎯 Seguirme · ⏹ Terminar.
+- Mantiene la pantalla encendida y no pausa el GPS mientras navegas.
+
+### Progreso guardado
+Si la página se cierra o recarga, al volver se recuperan: el último CSV, los visitados, las rutas y la navegación en curso.
+Cargar el **mismo** CSV conserva los visitados; un CSV **distinto** empieza de cero.
+
+### Google Sheets
+Panel **📗 Actualizar GPS en Google Sheets**:
+1. Busca el cliente por **código (columna C)** o **nombre (columna D)**, filas 2 a 9999.
+2. Escribe `lat, lon` en la **columna AA** de esa fila.
+3. Antes de escribir, el script verifica que la fila siga teniendo el mismo código y que AA no tenga fórmula; después relee la celda para confirmar.
+4. **📱 Abrir en app Sheets** abre el archivo en la app (Android) o en otra pestaña.
+
+---
+
+## 📄 Formato del CSV
+
+```csv
+Nombre,gps,lat,lon
+Juan Pérez,,7.0926527,-73.1038303
+María Gómez,,7.0931200,-73.1042100
+```
+
+- Separador: coma. Se aceptan campos entre comillas.
+- La columna `gps` intermedia es opcional y se ignora.
+- Filas con coordenadas vacías o inválidas aparecen en la lista como ⚠️ pero no en el mapa.
+
+---
+
+## ⚙️ Configurar la conexión con Google Sheets
+
+### 1. Apps Script
+1. Abre el Google Sheet → **Extensiones → Apps Script**.
+2. Pega el contenido completo de `Codigo.gs` (V1.17).
+3. Cambia la constante `CLAVE` por una clave propia.
+4. Guarda. Elige cualquier función y dale **▶ Ejecutar** para **autorizar** los permisos (Configuración avanzada → Ir a… → Permitir).
+
+### 2. Implementar como aplicación web
+1. **Implementar → Nueva implementación → Aplicación web**.
+2. **Ejecutar como:** Yo · **Quién tiene acceso:** Cualquier usuario.
+3. Copia la **URL de la aplicación web** (termina en `/exec`).
+
+> Al cambiar el código, actualiza con **Gestionar implementaciones → ✏️ → Versión: Nueva versión**. Así el link `/exec` no cambia. Las implementaciones viejas no se eliminan, solo se **archivan** (y su link deja de funcionar).
+
+### 3. En la página
+1. Abre el panel de Sheets, pega la URL `/exec` y la clave.
+2. Con **👁 Mostrar (1 vez)** puedes revisar lo escrito antes de conectar.
+3. **🔌 Conectar**. Con "Recordar en este dispositivo" queda guardado solo en ese celular.
+
+> ⚠️ **No escribas la URL ni la clave en el código** (`SHEET_URL_FIJA` / `SHEET_CLAVE_FIJA` deben quedar vacías): la página es pública y cualquiera puede ver su código fuente.
+
+---
+
+## 🛠️ Solución de problemas
+
+| Mensaje | Causa probable | Solución |
+|---|---|---|
+| **Failed to fetch** | La página llama a un link equivocado o viejo (del editor, `/dev`, o de una implementación archivada). | **🗑️ Olvidar URL y clave guardadas** y pegar el link `/exec` copiado desde *Gestionar implementaciones*. |
+| **La URL no es la de la Aplicación web** | Se pegó el link del editor, de prueba o el temporal `googleusercontent`. | Usar la URL de la aplicación web (`.../macros/s/.../exec`). |
+| **Respuesta inesperada** | Acceso distinto de "Cualquier usuario" o script sin autorizar. | Revisar la implementación y autorizar el script. |
+| Error de **clave** | La clave no coincide con `CLAVE` del Codigo.gs. | Revisar mayúsculas, espacios y tildes. |
+| Aviso de **versión del script** | El Codigo.gs publicado no es V1.17. | Publicar Codigo.gs como *Nueva versión*. |
+
+**Diagnóstico rápido:**
+- Abre el link `/exec` en una ventana de incógnito. Si responde `{"ok":true,...,"version":"V1.17"}`, el script y el acceso están bien.
+- En Apps Script → **Ejecuciones**: al conectar desde la página debe aparecer un **doPost** de tipo **Aplicación web**. Si no aparece, la página está usando otro link.
+
+---
+
+## 🔒 Datos guardados en el celular
+
+Todo se guarda en el `localStorage` del navegador, ligado a la dirección de la página (`bragon34.github.io`):
+- Último CSV, visitados, rutas y navegación en curso.
+- Trazos actuales y conjuntos de trazos guardados.
+- URL y clave del Apps Script (si se marcó "Recordar").
+
+Si cambias la página de dominio o de repositorio, estos datos no pasan a la nueva dirección: exporta antes tus trazos con **📤 Exportar KML**.
+
+---
+
+## 🧩 Tecnologías y servicios
+
+- [Leaflet 1.9.4](https://leafletjs.com/) — mapa.
+- [togeojson 0.16](https://github.com/mapbox/togeojson) y [JSZip 3.10](https://stuk.github.io/jszip/) — lectura de KML/KMZ.
+- Mapas: OpenStreetMap y Esri World Imagery.
+- Rutas: OSRM público (`router.project-osrm.org` en carro, `routing.openstreetmap.de` a pie). Son servidores de demostración gratuitos, pensados para bajo volumen.
+- Google Apps Script como puente con Google Sheets.
+
+---
+
+## 📜 Historial de versiones
+
+### V1.19 — Arreglo de conexión ("Failed to fetch")
+
+**Archivo:** `ruta_gps_v1.19.html` · funciona con `Codigo.gs` V1.17 (sin cambios)
+
+- 🗑️ Botón **Olvidar URL y clave guardadas** visible también **sin estar conectado**. Antes, si el link guardado estaba malo, no había forma de borrarlo desde la página.
+- ✅ Solo acepta el link de la **Aplicación web** (`.../macros/s/.../exec`). Si se pega el del editor (`/home/projects/...`), el de prueba (`/dev`) o el temporal (`googleusercontent`), avisa cuál se pegó y dónde sacar el correcto.
+- 💬 "Failed to fetch" ahora explica qué revisar: implementación activa, acceso *Cualquier usuario*, internet o link viejo guardado.
+
+---
+
+### V1.18 — Navegación de ruta y progreso guardado
+
+**Archivo:** `ruta_gps_v1.18.html` · funciona con `Codigo.gs` V1.17
+
+- ▶ **Iniciar ruta** (serpentina o por trazo): banner tipo Google Maps con la siguiente parada, distancia, flecha de dirección y precisión GPS. Botones ✅ Visitado · ⏭ Saltar · 🎯 Seguirme · ⏹ Terminar.
+- 📍 **Aviso de llegada** con vibración (radio configurable, 5 m por defecto). Al tocarlo se marca visitado y se copia la ubicación.
+- 🛣️ El camino se pide **una sola vez** al iniciar; si el servidor no responde, se usan líneas rectas.
+- 🔆 Pantalla siempre encendida y sin pausa del GPS mientras se navega. Pregunta antes de cerrar o recargar.
+- 🔴 Clientes visitados con **pin rojo**; en las rutas, la parada visitada se rellena con el color oscuro de su ruta.
+- 〰️ Sin línea punteada hacia visitados ni rutas ocultas; navegando, solo hacia la siguiente parada.
+- 💾 **Progreso guardado:** al reabrir se recuperan el CSV, los visitados, las rutas y la navegación en curso. El mismo CSV conserva los visitados; uno distinto empieza de cero.
 - ♻️ Botón **Reiniciar visitados**.
 
 ---
 
-## V1.17 — Ficha completa del cliente en Google Sheets
+### V1.14 – V1.17 — Rutas por cercanía, trazos y mejoras de Sheets
 
-**Archivos:** `index_V1.17.html` + `Codigo.gs` V1.17 (publicar como "Nueva versión"; la URL no cambia)
+*(Resumen de lo que se agregó después de V1.13, según el código de V1.18.)*
 
-- 🪪 La búsqueda en el Sheet muestra la **ficha completa** del cliente con los encabezados de la hoja (nombre, dirección, teléfono, plan, etc.), además de la fila, el código y el GPS actual de AA.
-- 🔎 Por nombre muestra coincidencias parciales o la más parecida si no hay una exacta.
-- 🔢 Al conectar, compara la versión de la página con la del `Codigo.gs` publicado y avisa si no coinciden.
-
----
-
-## V1.16 — Serpentina + Google Sheets (versión unificada)
-
-**Archivos:** `index_V1.16.html` + `Codigo.gs` (**nuevo**: hay que actualizarlo y publicar "Nueva versión"; la URL no cambia)
-
-Toma como base la **V1.15** (serpentina, trazos, recorrido a pie/carro) y le suma todo lo de la V1.11 a la V1.14.
-
-**Rutas y lista**
-- 📋 Botón **Copiar lat, lon** junto a la precisión GPS.
-- 🔢 **ID #1, #2…** en la lista, el marcador y las paradas. El buscador acepta `#ID` y ese filtro también aplica a serpentina y ruta óptima.
-- ⛶ Botón **Ampliar mapa** movido a la parte **superior** del mapa.
-- 🧭 **Ruta óptima**: con más de 40 clientes pregunta cuántos de los más cercanos incluir. Excluye los visitados y respeta el modo a pie/carro.
-- 🐞 La primera parada ya no sale como "Parada 2".
-- 🐞 Visitado, Deshacer y "siguiente parada" usan el ID, así no se confunden clientes con el mismo nombre.
-- 🐞 Orden correcto de la lista cuando la ruta óptima incluye solo una parte de los clientes.
-
-**Google Sheets**
-- 🔎 Selector **Buscar por: Código (C) / Nombre (D)**. Muestra fila, código, nombre, datos de A y B y el GPS actual de AA.
-- 📱 Botón **Abrir en app Sheets**: en Android abre la app nativa de Google Sheets (si no está instalada, abre el navegador); en PC abre una pestaña nueva. La app abre el archivo; la hoja y la fila se indican junto al botón.
-- 🔒 Credenciales protegidas como en la V1.14: Mostrar (1 vez), campos vacíos al conectar, Cambiar conexión, Desconectar y olvidar, Recordar.
-
-**Protección del Sheet (Codigo.gs)**
-- ✍️ Solo escribe en **AA de la fila elegida**, como texto. Nunca inserta, borra, ordena ni crea hojas.
-- 🚫 No escribe si AA tiene una **fórmula**.
-- 🔁 Relee la celda después de guardar para confirmar que **no se truncó**.
-- 🛡️ Bloqueo contra escrituras simultáneas y verificación de que la fila siga teniendo el mismo código.
+- 🐍 **Rutas serpentina:** agrupa clientes por cercanía y los recorre por franjas sin volver atrás. Puntos aislados en una ruta aparte. Cada ruta con color propio; se puede ocultar, ver sola, trazar por calles o abrir en Google Maps (10 paradas). La lista lateral se agrupa por ruta.
+- ✏️ **Mis trazos:** dibujar a mano por dónde se camina y ordenar los clientes según el trazo (tolerancia configurable). Reordenar, invertir, editar, renombrar, guardar conjuntos con nombre y exportar/importar KML. Asignar un cliente a un trazo a mano desde su marcador. Los que quedan lejos van a "Sin trazo", con opción de armarles serpentina.
+- 🚶 **Recorrido a pie o en carro** para *Ruta óptima*, *Trazar recorrido* y Google Maps.
+- 🔍 Zoom del mapa hasta 22.
+- 📗 Google Sheets:
+  - Buscar por **código (C)** o por **nombre (D)**, con búsqueda mientras se escribe.
+  - Ficha con los datos del cliente en los resultados y aviso si AA tiene **fórmula** (no se escribe ahí).
+  - El guardado se **verifica** releyendo la celda.
+  - **📱 Abrir en app Sheets** (Android) en la hoja de trabajo.
+  - **👁 Mostrar (1 vez)**: la URL y la clave se ven una sola vez durante 60 s; al conectar se borran de la pantalla.
+  - Aviso si la versión del `Codigo.gs` publicado no coincide con la de la página.
 
 ---
 
-## V1.15 — Rutas serpentina y trazos (rama paralela)
+### V1.13 — Ocultar URL y clave de conexión
 
-**Archivo:** `index_V1.15.html`
+**Archivo:** `index_V1.13.html`
 
-> Esta versión se desarrolló en paralelo a la V1.11–V1.14 (que partieron de la V1.10). La V1.16 las une.
-
-- 🐍 **Rutas serpentina**: agrupa clientes por cercanía (distancia máx. entre vecinos, mínimo de puntos por ruta) y los recorre en franjas, en un solo sentido y sin devolverse. Los puntos aislados van en una ruta aparte.
-- 🚶 **Recorrido a pie o en carro** (a pie incluye peatonales, escaleras y senderos).
-- 🗂️ Resumen de rutas: Ocultar/Mostrar, Solo esta, Ver, Trazar recorrido, Serpentina para estos, Google Maps.
-- 📋 Lista agrupada por ruta, con colores, número de parada y flechas en el mapa. Botón **Quitar rutas**.
-- ✏️ **Mis trazos**: dibujar a mano, ordenar según trazos (con tolerancia), asignar un cliente a un trazo, guardar, exportar e importar KML.
-- ⛶ Botón **Ampliar mapa** (abajo) que oculta cabecera y lista.
-
----
-
-## V1.14 — Credenciales visibles solo una vez
-
-**Archivo:** `index_V1.14.html` (usa el mismo `Codigo.gs`)
-
-- 👁 El botón **Mostrar (1 vez)** deja ver la URL y la clave **una sola vez** mientras las escribes (15 segundos o hasta pulsar *Ocultar*).
-- 🔁 Para poder verlas otra vez hay que **borrar ambos campos y escribir todo de nuevo**.
-- 🧹 Al conectar, los campos **se vacían**: la URL y la clave ya no se pueden ver desde la página.
-- ⚙️ **Cambiar conexión** abre los campos **vacíos**. La conexión actual sigue funcionando hasta que la nueva conecte bien, y **✖ Cancelar** vuelve atrás.
-- 🔌 Al abrir la página se reconecta sola con los datos guardados, sin mostrarlos.
-
----
-
-## V1.13 — Ocultar URL y clave de conexión
-
-**Archivo:** `index_V1.13.html` (usa el mismo `Codigo.gs` de la V1.12)
-
-- 🙈 La URL y la clave se escriben en campos **ocultos** (como contraseña). El botón **👁 Mostrar** las deja ver 15 segundos para revisar errores de tipeo.
+- 🙈 La URL y la clave se escriben en campos **ocultos**. El botón **👁 Mostrar** las deja ver 15 segundos para revisar errores de tipeo.
 - 🔒 Al conectar, **se esconde toda la configuración**. Solo se ve "🟢 Conectado".
 - ⚙️ Botón **Cambiar conexión** para volver a ver o editar la configuración.
 - 🚪 Botón **Desconectar y olvidar**: borra la URL y la clave del dispositivo.
 - ☑️ Casilla **Recordar en este dispositivo**. Si la desmarcas, hay que escribir los datos cada vez que se abre la página.
-- ⚠️ `SHEET_URL_FIJA` y `SHEET_CLAVE_FIJA` deben quedar **vacías** si la página está publicada, porque el código fuente de una página publicada es visible para cualquiera.
 
 ---
 
-## V1.12 — Conexión directa con Google Sheets
+### V1.12 — Conexión directa con Google Sheets
 
 **Archivos:** `index_V1.12.html` + `Codigo.gs`
 
@@ -117,16 +193,10 @@ Toma como base la **V1.15** (serpentina, trazos, recorrido a pie/carro) y le sum
 - 👥 Si el código está **repetido**, muestra todas las filas (con datos de A, B y D) para elegir la correcta.
 - ⚠️ Pide confirmación si la celda AA ya tenía un GPS.
 - 🛡️ Antes de escribir, verifica que la fila siga teniendo el mismo código (por si alguien movió filas).
-- 🔑 Protegido con una **clave**. La URL y la clave se recuerdan en el teléfono y la página se reconecta sola.
-
-**Instalación (una vez):**
-1. Google Sheet → **Extensiones → Apps Script** → pegar `Codigo.gs` y cambiar `CLAVE`.
-2. **Implementar → Nueva implementación → Aplicación web** (Ejecutar como: *Yo* · Acceso: *Cualquier usuario*).
-3. Copiar la URL `/exec` y pegarla en la página junto con la clave → **Conectar**.
 
 ---
 
-## V1.11 — Mejoras de uso y Excel local
+### V1.11 — Mejoras de uso y Excel local
 
 **Archivo:** `index_V1.11.html`
 
@@ -140,7 +210,7 @@ Toma como base la **V1.15** (serpentina, trazos, recorrido a pie/carro) y le sum
 
 ---
 
-## V1.10 — Versión base
+### V1.10 — Versión base
 
 **Archivo:** `index_V1.10.html`
 
