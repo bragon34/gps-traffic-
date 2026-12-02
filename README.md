@@ -2,7 +2,7 @@
 
 Página web para recorrer y visitar clientes en terreno desde el celular: carga un CSV con coordenadas, muestra tu posición GPS en tiempo real, arma rutas de visita y permite guardar la ubicación de cada cliente directamente en Google Sheets.
 
-**Versión actual:** V1.19 · funciona con **Codigo.gs V1.17**
+**Versión actual:** V1.21 · funciona con **Codigo.gs V1.19**
 **Publicada en:** https://bragon34.github.io/gps-traffic-/
 
 ---
@@ -41,11 +41,32 @@ Si la página se cierra o recarga, al volver se recuperan: el último CSV, los v
 Cargar el **mismo** CSV conserva los visitados; un CSV **distinto** empieza de cero.
 
 ### Google Sheets
-Panel **📗 Actualizar GPS en Google Sheets**:
-1. Busca el cliente por **código (columna C)** o **nombre (columna D)**, filas 2 a 9999.
-2. Escribe `lat, lon` en la **columna AA** de esa fila.
-3. Antes de escribir, el script verifica que la fila siga teniendo el mismo código y que AA no tenga fórmula; después relee la celda para confirmar.
-4. **📱 Abrir en app Sheets** abre el archivo en la app (Android) o en otra pestaña.
+Panel **📗 Actualizar GPS en Google Sheets** (hoja **DIGICABLE_FULL**):
+1. **Buscar cliente** por **ID (A)**, **Abonado (B)**, **Documento (C)** o **Nombre (D)**, filas 2 a 9999.
+2. La **ficha** muestra solo los datos importantes: ID, Abonado, Documento, Nombre, Fecha Contrato, Estatus, Saldo, Suscripción, Precinto, Teléfono, Barrio, Dirección y GPS. Los vacíos salen como **N/A**.
+3. Escribe `lat, lon` en la **columna del GPS (O)** de esa fila. Antes verifica que la fila siga teniendo el mismo documento y que la celda no tenga fórmula; después relee la celda para confirmar.
+4. **📍 Ver en el mapa** en cada resultado con GPS: centra el mapa en ese cliente.
+5. **🗺️ Ver clientes en el mapa:** pinta todos los clientes con GPS, con un color por estatus (ACTIVO verde, CORTADO rojo, y un color distinto para cada uno de los demás). La leyenda muestra el **total**, cuántos tienen **GPS** y cuántos **no**, y permite mostrar u ocultar cada estatus. Solo lectura.
+6. **📱 Abrir en app Sheets** abre el archivo en la app (Android) o en otra pestaña.
+
+---
+
+## 🗂️ Columnas de DIGICABLE_FULL
+
+| Col | Dato | Col | Dato |
+|---|---|---|---|
+| A | ID | K | Teléfono |
+| B | Abonado | L | link |
+| C | Documento | M | Barrio |
+| D | Nombre | N | Direccion |
+| E | Fecha Contrato | **O** | **GPS** (única columna donde escribe) |
+| F | Estatus | P | como llegar |
+| G | Saldo | Q | Mensajes |
+| H | Suscripción | R | ORD entrega |
+| I | Precinto | S | impreso |
+| J | IND | | |
+
+Si el orden cambia, se ajusta al inicio de `Codigo.gs` (`COL_ID`, `COL_ABONADO`, `COL_CODIGO`, `COL_NOMBRE`, `COL_ESTATUS`, `COL_BARRIO`, `COL_DIRECCION`, `COL_GPS` y `COLS_FICHA`) sin tocar la página.
 
 ---
 
@@ -66,22 +87,22 @@ María Gómez,,7.0931200,-73.1042100
 ## ⚙️ Configurar la conexión con Google Sheets
 
 ### 1. Apps Script
-1. Abre el Google Sheet → **Extensiones → Apps Script**.
-2. Pega el contenido completo de `Codigo.gs` (V1.17).
-3. Cambia la constante `CLAVE` por una clave propia.
+1. Abre el Google Sheet (debe ser **hoja de cálculo de Google**, no un `.xlsx` en modo compatible) → **Extensiones → Apps Script**.
+2. Pega el contenido completo de `Codigo.gs` (V1.19) en **un solo archivo** del proyecto.
+3. Cambia la constante `CLAVE` por una clave propia. Deja `ID_ARCHIVO = ""` si el script está dentro del mismo Sheet.
 4. Guarda. Elige cualquier función y dale **▶ Ejecutar** para **autorizar** los permisos (Configuración avanzada → Ir a… → Permitir).
 
 ### 2. Implementar como aplicación web
 1. **Implementar → Nueva implementación → Aplicación web**.
-2. **Ejecutar como:** Yo · **Quién tiene acceso:** Cualquier usuario.
+2. **Ejecutar como:** Yo · **Quién tiene acceso:** Cualquier usuario (sin "con cuenta de Google").
 3. Copia la **URL de la aplicación web** (termina en `/exec`).
 
-> Al cambiar el código, actualiza con **Gestionar implementaciones → ✏️ → Versión: Nueva versión**. Así el link `/exec` no cambia. Las implementaciones viejas no se eliminan, solo se **archivan** (y su link deja de funcionar).
+> Al cambiar el código, actualiza con **Gestionar implementaciones → ✏️ → Versión: Nueva versión → Implementar**. Así el link `/exec` no cambia. Las implementaciones viejas no se eliminan, solo se **archivan** (y su link deja de funcionar).
 
 ### 3. En la página
 1. Abre el panel de Sheets, pega la URL `/exec` y la clave.
 2. Con **👁 Mostrar (1 vez)** puedes revisar lo escrito antes de conectar.
-3. **🔌 Conectar**. Con "Recordar en este dispositivo" queda guardado solo en ese celular.
+3. **🔌 Conectar** y elige la hoja **DIGICABLE_FULL**. Con "Recordar en este dispositivo" queda guardado solo en ese celular.
 
 > ⚠️ **No escribas la URL ni la clave en el código** (`SHEET_URL_FIJA` / `SHEET_CLAVE_FIJA` deben quedar vacías): la página es pública y cualquiera puede ver su código fuente.
 
@@ -91,15 +112,18 @@ María Gómez,,7.0931200,-73.1042100
 
 | Mensaje | Causa probable | Solución |
 |---|---|---|
-| **Failed to fetch** | La página llama a un link equivocado o viejo (del editor, `/dev`, o de una implementación archivada). | **🗑️ Olvidar URL y clave guardadas** y pegar el link `/exec` copiado desde *Gestionar implementaciones*. |
-| **La URL no es la de la Aplicación web** | Se pegó el link del editor, de prueba o el temporal `googleusercontent`. | Usar la URL de la aplicación web (`.../macros/s/.../exec`). |
-| **Respuesta inesperada** | Acceso distinto de "Cualquier usuario" o script sin autorizar. | Revisar la implementación y autorizar el script. |
+| **Failed to fetch** | La implementación tiene **Ejecutar como: Usuario que accede** o **Acceso: Cualquier usuario con cuenta de Google**. Google pide iniciar sesión y la página no puede. | **Gestionar implementaciones → ✏️**: Ejecutar como **Yo**, Acceso **Cualquier usuario**, **Nueva versión → Implementar**. |
+| **Failed to fetch** (con el acceso bien) | La página usa un link equivocado o viejo (de otro proyecto o de una implementación archivada). | **🗑️ Olvidar URL y clave guardadas** y pegar el link `/exec` copiado desde *Gestionar implementaciones*. |
+| **La URL no es la de la Aplicación web** | Se pegó el link del editor, de prueba (`/dev`) o el temporal `googleusercontent`. | Usar la URL de la aplicación web (`.../macros/s/.../exec`). |
 | Error de **clave** | La clave no coincide con `CLAVE` del Codigo.gs. | Revisar mayúsculas, espacios y tildes. |
-| Aviso de **versión del script** | El Codigo.gs publicado no es V1.17. | Publicar Codigo.gs como *Nueva versión*. |
+| Aviso de **versión del script** | El Codigo.gs publicado no es V1.19. | Publicar Codigo.gs como *Nueva versión*. |
+| "El Apps Script publicado no tiene esta función" | Se usa 🗺️ *Ver clientes en el mapa* con un script anterior a V1.19. | Actualizar a Codigo.gs V1.19 (*Nueva versión*). |
+| "Identifier … has already been declared" | El script quedó pegado dos veces (en el mismo archivo o en otro del proyecto). | Dejar una sola copia. |
+| No aparece **Extensiones** | El archivo es un `.xlsx` abierto en Sheets. | **Archivo → Guardar como hoja de cálculo de Google** y trabajar en la copia. |
 
 **Diagnóstico rápido:**
-- Abre el link `/exec` en una ventana de incógnito. Si responde `{"ok":true,...,"version":"V1.17"}`, el script y el acceso están bien.
-- En Apps Script → **Ejecuciones**: al conectar desde la página debe aparecer un **doPost** de tipo **Aplicación web**. Si no aparece, la página está usando otro link.
+- Abre el link `/exec` en una ventana de **incógnito sin iniciar sesión**. Si responde `{"ok":true,...,"version":"V1.19"}`, el script y el acceso están bien. Si pide iniciar sesión, el acceso está mal.
+- En Apps Script → **Ejecuciones**: al conectar desde la página debe aparecer un **doPost** de tipo **Aplicación web**. Abrir el link en el navegador solo genera **doGet**, y un doPost de tipo **Editor** es una ejecución manual.
 
 ---
 
@@ -126,7 +150,18 @@ Si cambias la página de dominio o de repositorio, estos datos no pasan a la nue
 
 ## 📜 Historial de versiones
 
-## V1.20 — Columnas configurables en Google Sheets
+### V1.21 — Ficha resumida, búsqueda por 4 campos y clientes del Sheet en el mapa
+
+**Archivos:** `index.html` (V1.21) + `Codigo.gs` V1.19
+
+- 📋 Ficha del cliente solo con los datos importantes (ID, Abonado, Documento, Nombre, Fecha Contrato, Estatus, Saldo, Suscripción, Precinto, Teléfono, Barrio, Dirección, GPS); los vacíos como **N/A**.
+- 🔎 Buscar cliente por **ID (A)**, **Abonado (B)**, **Documento (C)** o **Nombre (D)**.
+- 📍 Botón **Ver en el mapa** en cada resultado con GPS.
+- 🗺️ **Ver clientes en el mapa:** todos los clientes con GPS, coloreados por estatus, con leyenda para mostrar u ocultar cada estatus y totales de **con GPS / sin GPS**.
+
+---
+
+### V1.20 — Columnas configurables en Google Sheets
 
 **Archivos:** `index.html` (V1.20) + `Codigo.gs` V1.18
 
@@ -136,14 +171,6 @@ Si cambias la página de dominio o de repositorio, estos datos no pasan a la nue
 - 🗂️ Ajustado a la hoja **DIGICABLE_FULL** (archivo full_empresa): Documento C · Nombre D · GPS O.
 
 ---
-
-## V1.19 — Arreglo de conexión ("Failed to fetch")
-
-**Archivo:** `ruta_gps_v1.19.html` · funciona con `Codigo.gs` V1.17
-
-- 🗑️ Botón **Olvidar URL y clave guardadas**, visible aunque no haya conexión.
-- ✅ Solo acepta el link de la Aplicación web (`.../exec`); avisa si se pegó el del editor, `/dev` o `googleusercontent`.
-- 💬 Mensaje claro para "Failed to fetch".
 
 ### V1.19 — Arreglo de conexión ("Failed to fetch")
 
