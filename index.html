@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<!-- GPS Track · versión V1.20 (funciona con Codigo.gs V1.18: columnas y archivo configurables en el Apps Script) -->
+<!-- GPS Track · versión V1.21 (funciona con Codigo.gs V1.19: ficha resumida, búsqueda por ID/Abonado/Documento/Nombre y clientes del Sheet en el mapa) -->
 <title>Clientes + Mi ubicación GPS</title>
 
 <!-- Leaflet -->
@@ -906,6 +906,86 @@
         color: #065f46;
     }
 
+    /* ---------- V1.21: clientes del Sheet en el mapa ---------- */
+    .leyenda-sheet {
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+        padding: 8px 10px;
+        font-size: 12px;
+        max-width: 240px;
+        max-height: 55vh;
+        overflow-y: auto;
+    }
+
+    .leyenda-sheet .ls-titulo {
+        font-weight: bold;
+        font-size: 13px;
+        cursor: pointer;
+        user-select: none;
+    }
+
+    .leyenda-sheet .ls-totales {
+        margin: 4px 0 6px;
+        color: #334155;
+    }
+
+    .leyenda-sheet label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 0;
+        cursor: pointer;
+    }
+
+    .leyenda-sheet .ls-punto {
+        flex: 0 0 auto;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        border: 1px solid rgba(0, 0, 0, 0.25);
+    }
+
+    .leyenda-sheet .ls-nombre {
+        flex: 1;
+    }
+
+    .leyenda-sheet .ls-num {
+        color: #64748b;
+        white-space: nowrap;
+    }
+
+    .leyenda-sheet .ls-botones {
+        display: flex;
+        gap: 6px;
+        margin-top: 6px;
+    }
+
+    .leyenda-sheet .ls-botones button {
+        border: none;
+        border-radius: 6px;
+        padding: 4px 8px;
+        background: #f1f5f9;
+        cursor: pointer;
+        font-size: 12px;
+    }
+
+    .leyenda-sheet.plegada .ls-cuerpo {
+        display: none;
+    }
+
+    .btn-ver-mapa-fila {
+        margin-top: 6px;
+        border: none;
+        border-radius: 8px;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: bold;
+        background: #eef2ff;
+        color: #3730a3;
+        cursor: pointer;
+    }
+
     .btn-abrir-app {
         background: #0f9d58;
     }
@@ -1127,7 +1207,7 @@
 
     <div class="header">
 
-        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.20</small></h1>
+        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.21</small></h1>
 
         <p>
             Carga un CSV con columnas <strong>Nombre, lat, lon</strong> (puede tener también una columna
@@ -1261,6 +1341,7 @@
                     <button class="btn secondary" id="btnCambiarConexion" type="button">⚙️ Cambiar conexión</button>
                     <button class="btn btn-abrir-app" id="btnAbrirSheets" type="button">📱 Abrir en app Sheets</button>
                     <button class="btn secondary" id="btnOlvidarConexion" type="button">🚪 Desconectar y olvidar</button>
+                    <button class="btn" id="btnVerPuntosSheet" type="button">🗺️ Ver clientes en el mapa</button>
                 </div>
 
                 <div class="excel-info" id="excelInfo">Sin conectar.</div>
@@ -1274,7 +1355,9 @@
                         <label for="excelCodigo" id="excelCodigoLabel">Buscar cliente</label>
                         <div class="modo-busqueda">
                             <select id="excelCampo" disabled title="¿Buscar por código o por nombre?">
-                                <option value="codigo" id="optCodigo">Código (C)</option>
+                                <option value="id" id="optId">ID (A)</option>
+                                <option value="abonado" id="optAbonado">Abonado (B)</option>
+                                <option value="codigo" id="optCodigo">Documento (C)</option>
                                 <option value="nombre" id="optNombre">Nombre (D)</option>
                             </select>
                             <input type="text" id="excelCodigo" placeholder="Escribe el código y presiona Enter" disabled>
@@ -4854,17 +4937,27 @@
     const btnUsarMiGPS = document.getElementById("btnUsarMiGPS");
     const btnGuardarAA = document.getElementById("btnGuardarAA");
 
-    const VERSION_PAGINA = "V1.18";      // versión de Codigo.gs con la que trabaja esta página
+    const VERSION_PAGINA = "V1.19";      // versión de Codigo.gs con la que trabaja esta página
 
     // V1.20: columnas que usa el Sheet conectado (las informa Codigo.gs V1.18 al conectar).
     // Las de abajo son las de los scripts anteriores (V1.17), por si se conecta uno viejo.
-    let colsSheet = { codigo: "C", nombre: "D", gps: "AA" };
+    let colsSheet = { id: "A", abonado: "B", codigo: "C", nombre: "D", gps: "AA" };
+
+    // V1.21: campos por los que se puede buscar (valor del select → texto y letra).
+    const CAMPOS_BUSQUEDA = {
+        id:      { texto: "ID",        col: () => colsSheet.id,      ph: "Escribe el ID y presiona Enter" },
+        abonado: { texto: "abonado",   col: () => colsSheet.abonado, ph: "Escribe el abonado y presiona Enter" },
+        codigo:  { texto: "documento", col: () => colsSheet.codigo,  ph: "Escribe el documento y presiona Enter" },
+        nombre:  { texto: "nombre",    col: () => colsSheet.nombre,  ph: "Escribe el nombre (o parte) y presiona Enter" }
+    };
 
     function pintarColumnasSheet() {
         const c = colsSheet;
         document.getElementById("excelResumen").textContent =
-            `📗 Actualizar GPS en Google Sheets (buscar por código ${c.codigo} o nombre ${c.nombre} → escribe en ${c.gps})`;
-        document.getElementById("optCodigo").textContent = `Código (${c.codigo})`;
+            `📗 Actualizar GPS en Google Sheets (buscar por ID, abonado, documento o nombre → escribe en ${c.gps})`;
+        document.getElementById("optId").textContent = `ID (${c.id})`;
+        document.getElementById("optAbonado").textContent = `Abonado (${c.abonado})`;
+        document.getElementById("optCodigo").textContent = `Documento (${c.codigo})`;
         document.getElementById("optNombre").textContent = `Nombre (${c.nombre})`;
         document.getElementById("excelGPSLabel").textContent = `Dato GPS a escribir en ${c.gps} (lat, lon)`;
         document.getElementById("btnGuardarAA").textContent = `✅ Guardar en ${c.gps}`;
@@ -4983,7 +5076,7 @@
 
             datosArchivoSheet = { url: r.url || "", gids: r.gids || {} };
 
-            colsSheet = { codigo: "C", nombre: "D", gps: "AA", ...(r.columnas || {}) };
+            colsSheet = { id: "A", abonado: "B", codigo: "C", nombre: "D", gps: "AA", ...(r.columnas || {}) };
             pintarColumnasSheet();
 
             excelHoja.disabled = false;
@@ -5098,6 +5191,7 @@
         excelCampo.disabled = true;
         excelCodigo.value = "";
         datosArchivoSheet = { url: "", gids: {} };
+        if (puntosSheet.visible) ocultarPuntosSheet();
 
         mostrarConfigSheet(true);
         actualizarEstadoExcel();
@@ -5209,9 +5303,10 @@
         const resultados = r.resultados;
         ultimosResultadosExcel = resultados;
 
+        const campo = CAMPOS_BUSQUEDA[excelCampo.value] || CAMPOS_BUSQUEDA.codigo;
         const porNombre = excelCampo.value === "nombre";
-        const queBusca = porNombre ? "nombre" : "código";
-        const columna = porNombre ? colsSheet.nombre : colsSheet.codigo;
+        const queBusca = campo.texto;
+        const columna = campo.col();
 
         if (resultados.length === 0) {
             excelResultados.innerHTML =
@@ -5233,17 +5328,26 @@
 
         excelResultados.innerHTML = aviso + resultados.map(x => `
             <div class="excel-fila" data-fila="${x.fila}">
-                <div><b>Fila ${x.fila}</b> · Código: <b>${escapeHTML(x.codigo || "(sin código)")}</b></div>
+                <div><b>Fila ${x.fila}</b> · Documento: <b>${escapeHTML(x.codigo || "(sin documento)")}</b></div>
                 ${x.detalle && x.detalle.length
                     ? `<div class="ficha-cliente">${x.detalle.map(([t, v]) =>
                         `<div><b>${escapeHTML(t)}:</b> ${escapeHTML(v)}</div>`).join("")}</div>`
                     : `<div class="meta">👤 ${x.nombre ? escapeHTML(x.nombre) : "<i>sin nombre en D</i>"}${x.extra && x.extra.filter(t => t).length ? " · " + x.extra.filter(t => t).map(escapeHTML).join(" · ") : ""}</div>`}
                 <div class="meta">📍 ${colsSheet.gps} actual: ${x.gps ? escapeHTML(x.gps) : "<i>vacía</i>"}${x.formula ? " · ⚠️ tiene fórmula (no se puede escribir)" : ""}</div>
+                ${leerGpsTexto(x.gps) ? `<button type="button" class="btn-ver-mapa-fila" data-gps="${escapeHTML(x.gps)}" data-nombre="${escapeHTML(x.nombre || "")}">📍 Ver en el mapa</button>` : ""}
             </div>
         `).join("");
 
         excelResultados.querySelectorAll(".excel-fila").forEach(div => {
             div.addEventListener("click", () => seleccionarFilaExcel(parseInt(div.dataset.fila, 10)));
+        });
+
+        // V1.21: ir al punto GPS del cliente sin seleccionar la fila.
+        excelResultados.querySelectorAll(".btn-ver-mapa-fila").forEach(b => {
+            b.addEventListener("click", (e) => {
+                e.stopPropagation();
+                mostrarClienteEnMapa(leerGpsTexto(b.dataset.gps), b.dataset.nombre);
+            });
         });
 
         // Una sola coincidencia → se selecciona sola.
@@ -5359,13 +5463,10 @@
     // ----------------------------------------------------------
 
     function aplicarModoBusqueda() {
-        const porNombre = excelCampo.value === "nombre";
-        excelCodigo.placeholder = porNombre
-            ? "Escribe el nombre (o parte) y presiona Enter"
-            : "Escribe el código y presiona Enter";
+        excelCodigo.placeholder = (CAMPOS_BUSQUEDA[excelCampo.value] || CAMPOS_BUSQUEDA.codigo).ph;
     }
 
-    excelCampo.value = leerGuardado("gpsTrack.sheetCampo") === "nombre" ? "nombre" : "codigo";
+    excelCampo.value = CAMPOS_BUSQUEDA[leerGuardado("gpsTrack.sheetCampo")] ? leerGuardado("gpsTrack.sheetCampo") : "codigo";
     aplicarModoBusqueda();
 
     excelCampo.addEventListener("change", () => {
@@ -5424,6 +5525,235 @@
             mensajeExcel("📗 Sheet abierto en otra pestaña (" + donde + ").", "");
         }
     });
+
+    // ==========================================================
+    // V1.21 · CLIENTES DEL SHEET EN EL MAPA (coloreados por estatus)
+    // ==========================================================
+    //
+    // "🗺️ Ver clientes en el mapa" pide a Codigo.gs (V1.19, acción "puntos")
+    // todos los clientes de la hoja elegida que tienen GPS, los pinta como
+    // círculos de color según su estatus y muestra cuántos tienen GPS y cuántos no.
+    // La leyenda permite mostrar u ocultar cada estatus. Solo lectura.
+
+    const COLORES_ESTATUS = {
+        "ACTIVO": "#16a34a",
+        "CORTADO": "#dc2626",
+        "RETIRADO": "#6b7280",
+        "REVISADO": "#0d9488",
+        "ANULADO": "#111827",
+        "POR CORTAR": "#f97316",
+        "POR RECONECTAR": "#2563eb",
+        "POR REVISAR": "#eab308",
+        "SUSPENDIDO": "#7c3aed",
+        "POR SUSPENDER": "#db2777",
+        "DESACTIVADO": "#92400e",
+        "POR INSTALAR": "#06b6d4"
+    };
+    const COLOR_ESTATUS_OTRO = "#94a3b8";
+
+    const colorEstatus = e => COLORES_ESTATUS[e] || COLOR_ESTATUS_OTRO;
+
+    // "lat, lon" → [lat, lon] o null.
+    function leerGpsTexto(texto) {
+        const m = String(texto || "").match(/(-?\d+(?:\.\d+)?)\s*[,;]\s*(-?\d+(?:\.\d+)?)/);
+        if (!m) return null;
+        const lat = parseFloat(m[1]), lon = parseFloat(m[2]);
+        if (isNaN(lat) || isNaN(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) return null;
+        return [lat, lon];
+    }
+
+    const puntosSheet = {
+        visible: false,
+        cargando: false,
+        hoja: "",
+        capa: L.layerGroup(),
+        grupos: {},            // estatus → L.layerGroup
+        ocultos: new Set(),    // estatus que el usuario ocultó
+        datos: null,           // respuesta del script
+        renderer: L.canvas({ padding: 0.5 }),
+        leyenda: null,
+        resaltado: null        // marcador del cliente buscado
+    };
+
+    const btnVerPuntosSheet = document.getElementById("btnVerPuntosSheet");
+
+    const LeyendaSheet = L.Control.extend({
+        options: { position: "topright" },
+        onAdd: function () {
+            const div = L.DomUtil.create("div", "leyenda-sheet");
+            L.DomEvent.disableClickPropagation(div);
+            L.DomEvent.disableScrollPropagation(div);
+            return div;
+        }
+    });
+
+    function popupPuntoSheet(p) {
+        const [fila, lat, lon, estatus, nombre, documento, barrio, direccion, id, abonado] = p;
+        const na = v => v ? escapeHTML(v) : "N/A";
+        return `<b style="color:${colorEstatus(estatus)}">● ${escapeHTML(estatus)}</b>` +
+            `<b>👤 ${na(nombre)}</b>` +
+            `ID: ${na(id)} · Abonado: ${na(abonado)}<br>` +
+            `Documento: ${na(documento)}<br>` +
+            `Barrio: ${na(barrio)}<br>` +
+            `Dirección: ${na(direccion)}<br>` +
+            `GPS: ${lat.toFixed(7)}, ${lon.toFixed(7)}<br>` +
+            `<small>Fila ${fila} de "${escapeHTML(puntosSheet.hoja)}"</small>`;
+    }
+
+    function pintarLeyendaSheet() {
+
+        const d = puntosSheet.datos;
+        if (!d || !puntosSheet.leyenda) return;
+
+        const div = puntosSheet.leyenda.getContainer();
+        const estatus = Object.keys(d.porEstatus).sort((a, b) => d.porEstatus[b].total - d.porEstatus[a].total);
+        const visiblesGps = estatus.reduce((s, e) => s + (puntosSheet.ocultos.has(e) ? 0 : d.porEstatus[e].conGps), 0);
+
+        div.innerHTML = `
+            <div class="ls-titulo" title="Tocar para plegar o desplegar">🗺️ Clientes del Sheet ▾</div>
+            <div class="ls-cuerpo">
+                <div class="ls-totales">
+                    Total: <b>${d.total}</b><br>
+                    📍 Con GPS: <b>${d.conGps}</b> · ❌ Sin GPS: <b>${d.sinGps}</b><br>
+                    En el mapa: <b>${visiblesGps}</b>
+                </div>
+                ${estatus.map(e => {
+                    const x = d.porEstatus[e];
+                    return `<label>
+                        <input type="checkbox" data-estatus="${escapeHTML(e)}" ${puntosSheet.ocultos.has(e) ? "" : "checked"}>
+                        <span class="ls-punto" style="background:${colorEstatus(e)}"></span>
+                        <span class="ls-nombre">${escapeHTML(e)}</span>
+                        <span class="ls-num" title="con GPS / total">${x.conGps}/${x.total}</span>
+                    </label>`;
+                }).join("")}
+                <div class="ls-botones">
+                    <button type="button" data-ls="todos">Todos</button>
+                    <button type="button" data-ls="ninguno">Ninguno</button>
+                    <button type="button" data-ls="cerrar">✖ Cerrar</button>
+                </div>
+            </div>
+        `;
+
+        div.querySelector(".ls-titulo").addEventListener("click", () => div.classList.toggle("plegada"));
+
+        div.querySelectorAll("input[data-estatus]").forEach(chk => {
+            chk.addEventListener("change", () => {
+                const e = chk.getAttribute("data-estatus");
+                if (chk.checked) puntosSheet.ocultos.delete(e); else puntosSheet.ocultos.add(e);
+                aplicarVisibilidadPuntosSheet();
+                pintarLeyendaSheet();
+            });
+        });
+
+        div.querySelectorAll("button[data-ls]").forEach(b => {
+            b.addEventListener("click", () => {
+                const accion = b.getAttribute("data-ls");
+                if (accion === "cerrar") { ocultarPuntosSheet(); return; }
+                puntosSheet.ocultos = accion === "ninguno" ? new Set(Object.keys(d.porEstatus)) : new Set();
+                aplicarVisibilidadPuntosSheet();
+                pintarLeyendaSheet();
+            });
+        });
+    }
+
+    function aplicarVisibilidadPuntosSheet() {
+        Object.entries(puntosSheet.grupos).forEach(([e, g]) => {
+            const ver = !puntosSheet.ocultos.has(e);
+            if (ver && !puntosSheet.capa.hasLayer(g)) puntosSheet.capa.addLayer(g);
+            if (!ver && puntosSheet.capa.hasLayer(g)) puntosSheet.capa.removeLayer(g);
+        });
+    }
+
+    function ocultarPuntosSheet() {
+        puntosSheet.visible = false;
+        if (map.hasLayer(puntosSheet.capa)) map.removeLayer(puntosSheet.capa);
+        if (puntosSheet.leyenda) { map.removeControl(puntosSheet.leyenda); puntosSheet.leyenda = null; }
+        btnVerPuntosSheet.textContent = "🗺️ Ver clientes en el mapa";
+    }
+
+    async function verPuntosSheet() {
+
+        if (puntosSheet.visible) { ocultarPuntosSheet(); return; }
+        if (puntosSheet.cargando) return;
+
+        if (!sheetConectado || !excelHoja.value) {
+            mensajeExcel("⚠️ Conecta el Sheet y elige la hoja primero.", "warning");
+            return;
+        }
+
+        puntosSheet.cargando = true;
+        btnVerPuntosSheet.disabled = true;
+        btnVerPuntosSheet.textContent = "⏳ Cargando clientes…";
+        mensajeExcel("🗺️ Leyendo los clientes de \"" + excelHoja.value + "\"…", "");
+
+        let r;
+        try {
+            r = await llamarSheet({ accion: "puntos", hoja: excelHoja.value });
+        } catch (err) {
+            puntosSheet.cargando = false;
+            btnVerPuntosSheet.disabled = false;
+            btnVerPuntosSheet.textContent = "🗺️ Ver clientes en el mapa";
+            const viejo = /acci[oó]n no v[aá]lida/i.test(err.message);
+            mensajeExcel(viejo
+                ? "⚠️ El Apps Script publicado no tiene esta función. Actualiza Codigo.gs a la V1.19 (Nueva versión) y vuelve a conectar."
+                : "❌ No se pudieron leer los clientes: " + err.message, viejo ? "warning" : "error");
+            return;
+        }
+
+        puntosSheet.cargando = false;
+        btnVerPuntosSheet.disabled = false;
+
+        puntosSheet.capa.clearLayers();
+        puntosSheet.grupos = {};
+        puntosSheet.datos = r;
+        puntosSheet.hoja = excelHoja.value;
+
+        r.puntos.forEach(p => {
+            const estatus = p[3];
+            if (!puntosSheet.grupos[estatus]) puntosSheet.grupos[estatus] = L.layerGroup();
+            L.circleMarker([p[1], p[2]], {
+                renderer: puntosSheet.renderer,
+                radius: 6,
+                color: "#ffffff",
+                weight: 1,
+                fillColor: colorEstatus(estatus),
+                fillOpacity: 0.9
+            }).bindPopup(() => popupPuntoSheet(p)).addTo(puntosSheet.grupos[estatus]);
+        });
+
+        aplicarVisibilidadPuntosSheet();
+        puntosSheet.capa.addTo(map);
+
+        puntosSheet.leyenda = new LeyendaSheet();
+        puntosSheet.leyenda.addTo(map);
+        pintarLeyendaSheet();
+
+        puntosSheet.visible = true;
+        btnVerPuntosSheet.textContent = "🙈 Ocultar clientes del mapa";
+
+        if (r.puntos.length) {
+            map.fitBounds(L.latLngBounds(r.puntos.map(p => [p[1], p[2]])), { padding: [30, 30] });
+        }
+
+        mensajeExcel(`🗺️ "${puntosSheet.hoja}": ${r.total} clientes · 📍 ${r.conGps} con GPS · ❌ ${r.sinGps} sin GPS.`, "success");
+    }
+
+    btnVerPuntosSheet.addEventListener("click", verPuntosSheet);
+
+    // Al cambiar de hoja, los puntos de la anterior se quitan.
+    excelHoja.addEventListener("change", () => { if (puntosSheet.visible) ocultarPuntosSheet(); });
+
+    // Centrar el mapa en el GPS de un cliente encontrado en la búsqueda.
+    function mostrarClienteEnMapa(ll, nombre) {
+        if (!ll) return;
+        if (puntosSheet.resaltado) map.removeLayer(puntosSheet.resaltado);
+        puntosSheet.resaltado = L.circleMarker(ll, {
+            radius: 11, color: "#111827", weight: 3, fillColor: "#facc15", fillOpacity: 0.95
+        }).bindPopup(`<b>👤 ${escapeHTML(nombre || "Cliente")}</b>GPS: ${ll[0].toFixed(7)}, ${ll[1].toFixed(7)}`).addTo(map);
+        map.setView(ll, 18);
+        puntosSheet.resaltado.openPopup();
+        document.getElementById("map").scrollIntoView({ behavior: "smooth", block: "center" });
+    }
 
     // Conectar automáticamente si ya hay URL y clave guardadas.
     actualizarBotonVer();
