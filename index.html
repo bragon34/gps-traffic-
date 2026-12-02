@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<!-- GPS Track · versión V1.19 (funciona con Codigo.gs V1.17: no hubo cambios en el Apps Script) -->
+<!-- GPS Track · versión V1.20 (funciona con Codigo.gs V1.18: columnas y archivo configurables en el Apps Script) -->
 <title>Clientes + Mi ubicación GPS</title>
 
 <!-- Leaflet -->
@@ -1127,7 +1127,7 @@
 
     <div class="header">
 
-        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.19</small></h1>
+        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.20</small></h1>
 
         <p>
             Carga un CSV con columnas <strong>Nombre, lat, lon</strong> (puede tener también una columna
@@ -1225,7 +1225,7 @@
              ACTUALIZAR GPS DIRECTO EN GOOGLE SHEETS (en línea)
              ================================================== -->
         <details class="excel-panel" id="excelPanel">
-            <summary>📗 Actualizar GPS en Google Sheets (buscar por código C o nombre D → escribe en AA)</summary>
+            <summary id="excelResumen">📗 Actualizar GPS en Google Sheets (buscar por código C o nombre D → escribe en AA)</summary>
 
             <div class="excel-body">
 
@@ -1274,8 +1274,8 @@
                         <label for="excelCodigo" id="excelCodigoLabel">Buscar cliente</label>
                         <div class="modo-busqueda">
                             <select id="excelCampo" disabled title="¿Buscar por código o por nombre?">
-                                <option value="codigo">Código (C)</option>
-                                <option value="nombre">Nombre (D)</option>
+                                <option value="codigo" id="optCodigo">Código (C)</option>
+                                <option value="nombre" id="optNombre">Nombre (D)</option>
                             </select>
                             <input type="text" id="excelCodigo" placeholder="Escribe el código y presiona Enter" disabled>
                         </div>
@@ -1286,7 +1286,7 @@
 
                 <div class="excel-grid">
                     <div>
-                        <label for="excelGPS">Dato GPS a escribir en AA (lat, lon)</label>
+                        <label for="excelGPS" id="excelGPSLabel">Dato GPS a escribir en AA (lat, lon)</label>
                         <input type="text" id="excelGPS" placeholder="7.0926527, -73.1038303" disabled>
                     </div>
                     <div style="display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap">
@@ -4854,7 +4854,21 @@
     const btnUsarMiGPS = document.getElementById("btnUsarMiGPS");
     const btnGuardarAA = document.getElementById("btnGuardarAA");
 
-    const VERSION_PAGINA = "V1.17";
+    const VERSION_PAGINA = "V1.18";      // versión de Codigo.gs con la que trabaja esta página
+
+    // V1.20: columnas que usa el Sheet conectado (las informa Codigo.gs V1.18 al conectar).
+    // Las de abajo son las de los scripts anteriores (V1.17), por si se conecta uno viejo.
+    let colsSheet = { codigo: "C", nombre: "D", gps: "AA" };
+
+    function pintarColumnasSheet() {
+        const c = colsSheet;
+        document.getElementById("excelResumen").textContent =
+            `📗 Actualizar GPS en Google Sheets (buscar por código ${c.codigo} o nombre ${c.nombre} → escribe en ${c.gps})`;
+        document.getElementById("optCodigo").textContent = `Código (${c.codigo})`;
+        document.getElementById("optNombre").textContent = `Nombre (${c.nombre})`;
+        document.getElementById("excelGPSLabel").textContent = `Dato GPS a escribir en ${c.gps} (lat, lon)`;
+        document.getElementById("btnGuardarAA").textContent = `✅ Guardar en ${c.gps}`;
+    }
     let versionScript = "";           // la que informa Codigo.gs al conectar
     let sheetConectado = false;
     let filaExcelSeleccionada = null;   // { fila, codigo, gps }
@@ -4968,6 +4982,9 @@
             if (ultimaHoja && r.hojas.includes(ultimaHoja)) excelHoja.value = ultimaHoja;
 
             datosArchivoSheet = { url: r.url || "", gids: r.gids || {} };
+
+            colsSheet = { codigo: "C", nombre: "D", gps: "AA", ...(r.columnas || {}) };
+            pintarColumnasSheet();
 
             excelHoja.disabled = false;
             excelCodigo.disabled = false;
@@ -5194,13 +5211,13 @@
 
         const porNombre = excelCampo.value === "nombre";
         const queBusca = porNombre ? "nombre" : "código";
-        const columna = porNombre ? "D" : "C";
+        const columna = porNombre ? colsSheet.nombre : colsSheet.codigo;
 
         if (resultados.length === 0) {
             excelResultados.innerHTML =
                 '<div class="empty-hint" style="padding:12px">No se encontró ese ' + queBusca +
                 ' en la columna ' + columna + ' de la hoja "' + escapeHTML(excelHoja.value) + '".' +
-                (porNombre ? "" : " Prueba buscando por Nombre (D).") + '</div>';
+                (porNombre ? "" : ` Prueba buscando por Nombre (${colsSheet.nombre}).`) + '</div>';
             return;
         }
 
@@ -5221,7 +5238,7 @@
                     ? `<div class="ficha-cliente">${x.detalle.map(([t, v]) =>
                         `<div><b>${escapeHTML(t)}:</b> ${escapeHTML(v)}</div>`).join("")}</div>`
                     : `<div class="meta">👤 ${x.nombre ? escapeHTML(x.nombre) : "<i>sin nombre en D</i>"}${x.extra && x.extra.filter(t => t).length ? " · " + x.extra.filter(t => t).map(escapeHTML).join(" · ") : ""}</div>`}
-                <div class="meta">📍 AA actual: ${x.gps ? escapeHTML(x.gps) : "<i>vacía</i>"}${x.formula ? " · ⚠️ tiene fórmula (no se puede escribir)" : ""}</div>
+                <div class="meta">📍 ${colsSheet.gps} actual: ${x.gps ? escapeHTML(x.gps) : "<i>vacía</i>"}${x.formula ? " · ⚠️ tiene fórmula (no se puede escribir)" : ""}</div>
             </div>
         `).join("");
 
@@ -5241,12 +5258,12 @@
         if (!r) return;
 
         if (!r.codigo) {
-            mensajeExcel("⚠️ La fila " + r.fila + " no tiene código en la columna C; no se puede verificar ni escribir en ella.", "warning");
+            mensajeExcel("⚠️ La fila " + r.fila + " no tiene código en la columna " + colsSheet.codigo + "; no se puede verificar ni escribir en ella.", "warning");
             return;
         }
 
         if (r.formula) {
-            mensajeExcel("⚠️ La celda AA" + r.fila + " tiene una fórmula. Para no dañarla, la página no escribe ahí.", "warning");
+            mensajeExcel("⚠️ La celda " + colsSheet.gps + r.fila + " tiene una fórmula. Para no dañarla, la página no escribe ahí.", "warning");
             return;
         }
 
@@ -5290,7 +5307,7 @@
         const { fila, codigo, gps } = filaExcelSeleccionada;
         const nuevo = `${lat.toFixed(7)}, ${lon.toFixed(7)}`;
 
-        if (gps && !confirm("La celda AA" + fila + " ya tiene: " + gps + "\n¿Reemplazarla por " + nuevo + "?")) {
+        if (gps && !confirm("La celda " + colsSheet.gps + fila + " ya tiene: " + gps + "\n¿Reemplazarla por " + nuevo + "?")) {
             return;
         }
 
@@ -5301,7 +5318,7 @@
 
             const res = await llamarSheet({ accion: "guardar", hoja: excelHoja.value, fila, codigo, gps: nuevo });
 
-            mensajeExcel("✅ Guardado y verificado " + (res.guardado || nuevo) + " en " + excelHoja.value + "!AA" + fila +
+            mensajeExcel("✅ Guardado y verificado " + (res.guardado || nuevo) + " en " + excelHoja.value + "!" + colsSheet.gps + fila +
                 " (código " + codigo + "). Ya está en el Sheet.", "success");
 
             excelGPS.value = "";
