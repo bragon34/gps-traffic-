@@ -126,6 +126,25 @@ Si cambias la página de dominio o de repositorio, estos datos no pasan a la nue
 
 ## 📜 Historial de versiones
 
+## V1.20 — Columnas configurables en Google Sheets
+
+**Archivos:** `index.html` (V1.20) + `Codigo.gs` V1.18
+
+- 📗 La página ya no tiene "AA" fijo: al conectar, el script le indica qué columnas usa y los textos se ajustan solos (ej. "Guardar en O").
+- ⚙️ En `Codigo.gs` se configuran `COL_CODIGO` (C), `COL_NOMBRE` (D) y `COL_GPS` (O) sin tocar la página.
+- 📁 `ID_ARCHIVO` opcional para conectarse a otro Google Sheet.
+- 🗂️ Ajustado a la hoja **DIGICABLE_FULL** (archivo full_empresa): Documento C · Nombre D · GPS O.
+
+---
+
+## V1.19 — Arreglo de conexión ("Failed to fetch")
+
+**Archivo:** `ruta_gps_v1.19.html` · funciona con `Codigo.gs` V1.17
+
+- 🗑️ Botón **Olvidar URL y clave guardadas**, visible aunque no haya conexión.
+- ✅ Solo acepta el link de la Aplicación web (`.../exec`); avisa si se pegó el del editor, `/dev` o `googleusercontent`.
+- 💬 Mensaje claro para "Failed to fetch".
+
 ### V1.19 — Arreglo de conexión ("Failed to fetch")
 
 **Archivo:** `ruta_gps_v1.19.html` · funciona con `Codigo.gs` V1.17 (sin cambios)
