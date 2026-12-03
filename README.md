@@ -2,7 +2,7 @@
 
 Página web para recorrer y visitar clientes en terreno desde el celular: carga un CSV con coordenadas, muestra tu posición GPS en tiempo real, arma rutas de visita y permite guardar la ubicación de cada cliente directamente en Google Sheets.
 
-**Versión actual:** V1.21 · funciona con **Codigo.gs V1.19**
+**Versión actual:** V1.23 · funciona con **Codigo.gs V1.19**
 **Publicada en:** https://bragon34.github.io/gps-traffic-/
 
 ---
@@ -21,12 +21,14 @@ Página web para recorrer y visitar clientes en terreno desde el celular: carga 
 - Carga de **CSV** con columnas `Nombre, lat, lon` (los encabezados se detectan aunque varíen: `cliente`, `latitud`, `longitud`, `lng`...).
 - Cada cliente recibe un **#ID** (número de fila del CSV). El buscador acepta nombre o `#ID`.
 - Lista ordenada por distancia, con línea punteada desde tu posición a cada cliente pendiente.
-- **Visitado:** marca al cliente, copia tu ubicación al portapapeles y cambia su pin a rojo. Se puede deshacer o **♻️ Reiniciar visitados**.
+- **✅ Visitado (buscar en Sheet)** en la lista lateral: marca al cliente, cambia su pin a rojo, **copia su nombre** y lo busca en el panel de Google Sheets (*Buscar por: Nombre*). Si hay una sola coincidencia queda seleccionada: solo falta **📍 Usar mi GPS → ✅ Guardar**. Se puede deshacer o **♻️ Reiniciar visitados**.
+- En el aviso de llegada y en la navegación, **Visitado** sigue copiando tu ubicación (`lat, lon`) al portapapeles.
 
 ### Rutas
 - **🧭 Ruta óptima:** orden de visita por calles reales (servidor OSRM gratuito, máx. 40 paradas).
 - **🐍 Rutas serpentina:** agrupa los clientes por cercanía y los recorre por franjas, sin volver atrás. Configurable: distancia máx. entre vecinos y mínimo de puntos por ruta. Los puntos aislados van en una ruta aparte.
 - **✏️ Mis trazos:** dibujas a mano por dónde caminas y los clientes se ordenan según el trazo. Se pueden reordenar, invertir, editar, guardar con nombre y exportar/importar en KML. También se puede asignar un cliente a un trazo a mano desde su marcador.
+- **⏺️ Grabar recorrido:** graba con el GPS por donde caminas de verdad y, al detener, lo guarda como un trazo más ("Recorrido dd/mm hh:mm"), listo para editar y usar con **📍 Ordenar según mis trazos**. Ignora lecturas con precisión peor que 30 m y puntos a menos de 5 m del anterior, y simplifica la línea al guardar. Mientras graba mantiene la pantalla encendida y no pausa el GPS; si la página se recarga, ofrece continuar la grabación.
 - Cada ruta se puede ocultar, ver sola, **🛣️ trazar por calles** o abrir en **Google Maps** (siguientes 10 paradas).
 - **Recorrido:** 🚶 a pie (incluye peatonales y escaleras) o 🚗 en carro/moto.
 
@@ -119,6 +121,7 @@ María Gómez,,7.0931200,-73.1042100
 | Aviso de **versión del script** | El Codigo.gs publicado no es V1.19. | Publicar Codigo.gs como *Nueva versión*. |
 | "El Apps Script publicado no tiene esta función" | Se usa 🗺️ *Ver clientes en el mapa* con un script anterior a V1.19. | Actualizar a Codigo.gs V1.19 (*Nueva versión*). |
 | "Identifier … has already been declared" | El script quedó pegado dos veces (en el mismo archivo o en otro del proyecto). | Dejar una sola copia. |
+| El recorrido grabado tiene **huecos o líneas rectas** | Se bloqueó el celular o se cambió de app: el navegador deja de recibir el GPS en segundo plano. | Grabar con la página abierta y la pantalla encendida. Para grabar en segundo plano, usar una app (OsmAnd, Geo Tracker), exportar KML y cargarlo con **📥 Importar KML**. |
 | No aparece **Extensiones** | El archivo es un `.xlsx` abierto en Sheets. | **Archivo → Guardar como hoja de cálculo de Google** y trabajar en la copia. |
 
 **Diagnóstico rápido:**
@@ -132,6 +135,7 @@ María Gómez,,7.0931200,-73.1042100
 Todo se guarda en el `localStorage` del navegador, ligado a la dirección de la página (`bragon34.github.io`):
 - Último CSV, visitados, rutas y navegación en curso.
 - Trazos actuales y conjuntos de trazos guardados.
+- Grabación de recorrido en curso (se borra al detenerla).
 - URL y clave del Apps Script (si se marcó "Recordar").
 
 Si cambias la página de dominio o de repositorio, estos datos no pasan a la nueva dirección: exporta antes tus trazos con **📤 Exportar KML**.
@@ -149,6 +153,24 @@ Si cambias la página de dominio o de repositorio, estos datos no pasan a la nue
 ---
 
 ## 📜 Historial de versiones
+
+### V1.23 — Grabar recorrido GPS y Visitado que busca en el Sheet
+
+**Archivos:** `index.html` (V1.23) + `Codigo.gs` V1.19 (sin cambios)
+
+- ⏺️ **Grabar recorrido** en *Mis trazos*: el camino real se guarda como trazo para ajustar la ruta con **📍 Ordenar según mis trazos**.
+- ✅ El botón **Visitado** de la lista lateral ahora copia el **nombre** del cliente y lo busca en Google Sheets (antes copiaba la ubicación).
+
+---
+
+### V1.22 — Buscador y mensajes al armar rutas
+
+**Archivos:** `index.html` (V1.22) + `Codigo.gs` V1.19
+
+- 🔎 Al cargar un CSV nuevo se limpia el buscador, para que no oculte la lista.
+- 💬 Mensaje claro de por qué no se puede armar una ruta (sin coordenadas, todos visitados o el buscador los excluye).
+
+---
 
 ### V1.21 — Ficha resumida, búsqueda por 4 campos y clientes del Sheet en el mapa
 

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<!-- GPS Track · versión V1.22 (funciona con Codigo.gs V1.19: al cargar CSV se limpia el buscador para que no oculte la lista; mensaje claro cuando no hay clientes pendientes) -->
+<!-- GPS Track · versión V1.23 (grabar recorrido GPS como trazo; botón Visitado busca el nombre en el Sheet) · V1.22 (funciona con Codigo.gs V1.19: al cargar CSV se limpia el buscador para que no oculte la lista; mensaje claro cuando no hay clientes pendientes) -->
 <title>Clientes + Mi ubicación GPS</title>
 
 <!-- Leaflet -->
@@ -527,6 +527,24 @@
 
     body.mapa-ampliado .btn-ampliar-mapa {
         background: #0f172a;
+    }
+
+    /* ---------- V1.23: grabar recorrido GPS ---------- */
+
+    .btn.btn-grabando {
+        background: #dc2626;
+        animation: latidoGrab 1.4s ease-in-out infinite;
+    }
+
+    @keyframes latidoGrab {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+        50% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); }
+    }
+
+    .grab-info {
+        font-size: 12px;
+        color: #b91c1c;
+        font-weight: 600;
     }
 
     /* ---------- Trazos dibujados a mano ---------- */
@@ -1207,7 +1225,7 @@
 
     <div class="header">
 
-        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.22</small></h1>
+        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.23</small></h1>
 
         <p>
             Carga un CSV con columnas <strong>Nombre, lat, lon</strong> (puede tener también una columna
@@ -1259,6 +1277,8 @@
             <div class="trazos-barra">
                 <strong class="trazos-titulo">✏️ Mis trazos</strong>
                 <button class="btn btn-sm" id="btnNuevoTrazo">✏️ Nuevo trazo</button>
+                <button class="btn btn-sm" id="btnGrabarRecorrido" title="Graba con el GPS por donde caminas y lo guarda como un trazo">⏺️ Grabar recorrido</button>
+                <span class="grab-info" id="grabInfo"></span>
                 <button class="btn btn-sm" id="btnOrdenarTrazos">📍 Ordenar según mis trazos</button>
                 <label class="trazos-tol" title="Un cliente más lejos que esto de todos los trazos queda en el grupo 'Sin trazo'.">
                     Tolerancia <input type="number" id="trazoTol" value="40" min="5" max="500" step="5"> m
@@ -2378,11 +2398,14 @@
     // MARCAR / DESMARCAR VISITADO (lista, aviso de llegada y navegación)
     // ==========================================================
 
-    function marcarVisitado(cliente) {
+    function marcarVisitado(cliente, opciones) {
 
         if (!cliente || cliente.visitado) return false;
 
-        if (userLat === null || userLon === null) {
+        if (opciones && opciones.buscarEnSheet) {
+            // V1.23: desde la lista lateral se copia el nombre y se busca en el Sheet.
+            buscarNombreEnSheet(cliente.nombre);
+        } else if (userLat === null || userLon === null) {
             const seguir = confirm(
                 "No hay señal GPS: no se puede copiar la ubicación.\n\n" +
                 `¿Marcar #${cliente.uid} ${cliente.nombre} como visitado de todos modos?`
@@ -2496,7 +2519,7 @@
                     : `
                         <div class="client-actions">
                             <button class="btn-mini btn-visitar" data-id="${c.uid}" data-accion="visitar">
-                                📋 Visitado (copiar ubicación)
+                                ✅ Visitado (buscar en Sheet)
                             </button>
                         </div>
                     `;
@@ -2563,7 +2586,11 @@
                 if (accion === "visitar") {
                     const ruta = cliente.rutaSerp;
                     // Navegando, el mapa ya sigue tu posición y la siguiente parada.
-                    if (marcarVisitado(cliente) && !nav.activa) enfocarSiguientePendiente(ruta);
+                    // V1.23: copia el NOMBRE y lo busca en el Sheet (no la ubicación).
+                    if (marcarVisitado(cliente, { buscarEnSheet: true }) && !nav.activa) {
+                        enfocarSiguientePendiente(ruta);
+                        mostrarPanelSheet();
+                    }
                 } else if (accion === "deshacer") {
                     desmarcarVisitado(cliente);
                 }
@@ -4617,6 +4644,264 @@
     renderizarSelectGuardados();
 
     // ==========================================================
+    // V1.23 · GRABAR RECORRIDO GPS → TRAZO
+    // ==========================================================
+    //
+    // Graba por donde caminas de verdad. Al detener, el recorrido se
+    // simplifica y se guarda como un trazo más de "Mis trazos": lo puedes
+    // editar (✏️), invertir (⇄), ordenar (↑ ↓) y usar con
+    // "📍 Ordenar según mis trazos" para que la ruta siga el camino real.
+    //
+    // Filtros: se ignoran lecturas con precisión peor que GRAB_PRECISION_MAX
+    // y puntos a menos de GRAB_PASO_MIN del anterior (así, quedarte quieto
+    // en una casa no ensucia el trazo).
+
+    const GRAB_PRECISION_MAX = 30;   // m
+    const GRAB_PASO_MIN = 5;         // m
+    const GRAB_SIMPLIFICAR = 3;      // m (tolerancia al simplificar)
+    const CLAVE_GRABACION = "gpstrack.grabacion";
+
+    const grab = {
+        activa: false,
+        inicio: null,
+        puntos: [],
+        descartados: 0,
+        wakeLock: null,
+        capa: L.layerGroup().addTo(map),
+        linea: null
+    };
+
+    const btnGrabar = document.getElementById("btnGrabarRecorrido");
+    const grabInfo = document.getElementById("grabInfo");
+
+    function grabLargo() {
+        let d = 0;
+        for (let i = 1; i < grab.puntos.length; i++) {
+            d += calcularDistanciaMetros(grab.puntos[i - 1][0], grab.puntos[i - 1][1], grab.puntos[i][0], grab.puntos[i][1]);
+        }
+        return d;
+    }
+
+    function grabGuardarLocal() {
+        try {
+            localStorage.setItem(CLAVE_GRABACION, JSON.stringify({ inicio: grab.inicio, puntos: grab.puntos }));
+        } catch (e) { /* sin almacenamiento */ }
+    }
+
+    function grabBorrarLocal() {
+        try { localStorage.removeItem(CLAVE_GRABACION); } catch (e) { }
+    }
+
+    function grabRedibujar() {
+        if (!grab.linea) {
+            grab.linea = L.polyline([], { color: "#dc2626", weight: 5, opacity: 0.85, dashArray: "8 6" }).addTo(grab.capa);
+        }
+        grab.linea.setLatLngs(grab.puntos);
+    }
+
+    function grabActualizarUI() {
+        if (grab.activa) {
+            btnGrabar.textContent = "⏹️ Detener grabación";
+            btnGrabar.classList.add("btn-grabando");
+            grabInfo.textContent = `🔴 ${grab.puntos.length} pts · ${formatearDistancia(grabLargo())}` +
+                (grab.descartados ? ` · ${grab.descartados} lecturas imprecisas ignoradas` : "");
+        } else {
+            btnGrabar.textContent = "⏺️ Grabar recorrido";
+            btnGrabar.classList.remove("btn-grabando");
+            grabInfo.textContent = "";
+        }
+    }
+
+    async function grabPedirPantalla() {
+        try {
+            if ("wakeLock" in navigator && document.visibilityState === "visible" && !grab.wakeLock) {
+                grab.wakeLock = await navigator.wakeLock.request("screen");
+                grab.wakeLock.addEventListener("release", () => { grab.wakeLock = null; });
+            }
+        } catch (e) { /* no disponible */ }
+    }
+
+    function grabSoltarPantalla() {
+        try { if (grab.wakeLock) grab.wakeLock.release(); } catch (e) { }
+        grab.wakeLock = null;
+    }
+
+    function grabarPunto(lat, lon, precision) {
+
+        if (precision > GRAB_PRECISION_MAX) {
+            grab.descartados++;
+            grabActualizarUI();
+            return;
+        }
+
+        const ultimo = grab.puntos[grab.puntos.length - 1];
+
+        if (ultimo) {
+            const d = calcularDistanciaMetros(ultimo[0], ultimo[1], lat, lon);
+            // Ni muy cerca del anterior ni un salto menor que el error del GPS.
+            if (d < Math.max(GRAB_PASO_MIN, precision * 0.5)) return;
+        }
+
+        grab.puntos.push([lat, lon]);
+        grabGuardarLocal();
+        grabRedibujar();
+        grabActualizarUI();
+    }
+
+    function iniciarGrabacion(continuar) {
+
+        if (!continuar) {
+            grab.inicio = Date.now();
+            grab.puntos = [];
+        }
+
+        grab.descartados = 0;
+        grab.activa = true;
+
+        if (!seguimientoActivo) reanudarGPS();
+
+        // Primer punto con la ubicación actual, si ya la hay.
+        if (userLat !== null && userLon !== null) {
+            grabarPunto(userLat, userLon, ultimaPrecision || 0);
+        }
+
+        grabGuardarLocal();
+        grabRedibujar();
+        grabActualizarUI();
+        grabPedirPantalla();
+
+        statusElement.textContent =
+            "🔴 Grabando tu recorrido. Deja la pantalla encendida y esta página abierta; " +
+            "si bloqueas el teléfono o cambias de app, el navegador deja de recibir el GPS.";
+        statusElement.className = "status warning";
+    }
+
+    // Douglas-Peucker sobre coordenadas locales en metros.
+    function simplificarPuntos(puntos, tol) {
+
+        if (puntos.length < 3) return puntos.slice();
+
+        const lat0 = puntos[0][0] * Math.PI / 180;
+        const xy = puntos.map(p => [p[1] * 111320 * Math.cos(lat0), p[0] * 110540]);
+
+        const distSeg = (p, a, b) => {
+            const dx = b[0] - a[0], dy = b[1] - a[1];
+            const L2 = dx * dx + dy * dy;
+            let t = L2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2 : 0;
+            t = Math.max(0, Math.min(1, t));
+            return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+        };
+
+        const guardar = new Array(puntos.length).fill(false);
+        guardar[0] = guardar[puntos.length - 1] = true;
+        const pila = [[0, puntos.length - 1]];
+
+        while (pila.length) {
+            const [i, j] = pila.pop();
+            let maxD = 0, idx = -1;
+            for (let k = i + 1; k < j; k++) {
+                const d = distSeg(xy[k], xy[i], xy[j]);
+                if (d > maxD) { maxD = d; idx = k; }
+            }
+            if (idx !== -1 && maxD > tol) {
+                guardar[idx] = true;
+                pila.push([i, idx], [idx, j]);
+            }
+        }
+
+        return puntos.filter((p, i) => guardar[i]);
+    }
+
+    function detenerGrabacion(guardar) {
+
+        grab.activa = false;
+        grabSoltarPantalla();
+
+        const puntos = grab.puntos.slice();
+        grab.puntos = [];
+        grab.capa.clearLayers();
+        grab.linea = null;
+        grabBorrarLocal();
+        grabActualizarUI();
+
+        if (!guardar) {
+            statusElement.textContent = "✖️ Grabación descartada.";
+            statusElement.className = "status";
+            return;
+        }
+
+        if (puntos.length < 2) {
+            statusElement.textContent = "⚠️ El recorrido quedó muy corto (menos de 2 puntos); no se guardó.";
+            statusElement.className = "status warning";
+            return;
+        }
+
+        const f = new Date(grab.inicio || Date.now());
+        const dosD = n => String(n).padStart(2, "0");
+
+        const t = {
+            id: siguienteIdTrazo++,
+            nombre: `Recorrido ${dosD(f.getDate())}/${dosD(f.getMonth() + 1)} ${dosD(f.getHours())}:${dosD(f.getMinutes())}`,
+            color: TRAZO_COLORES[trazos.length % TRAZO_COLORES.length],
+            puntos: simplificarPuntos(puntos, GRAB_SIMPLIFICAR)
+        };
+
+        trazos.push(t);
+        guardarTrazosLocal();
+        dibujarTrazos();
+        renderizarListaTrazos();
+
+        if (serp.activa && serp.modo === "trazos") ordenarPorTrazos(true);
+
+        map.fitBounds(L.latLngBounds(t.puntos), { padding: [40, 40], maxZoom: 18 });
+
+        statusElement.textContent =
+            `✅ "${t.nombre}" guardado como trazo (${formatearDistancia(largoTrazo(t))}, ${t.puntos.length} puntos). ` +
+            "Ajústalo con ✏️ si hace falta y pulsa 📍 Ordenar según mis trazos.";
+        statusElement.className = "status success";
+    }
+
+    btnGrabar.addEventListener("click", () => {
+
+        if (!grab.activa) {
+            iniciarGrabacion(false);
+            return;
+        }
+
+        const resumen = `${grab.puntos.length} puntos · ${formatearDistancia(grabLargo())}`;
+        if (confirm(`¿Detener la grabación? (${resumen})\n\nAceptar = guardar como trazo.\nCancelar = seguir grabando.`)) {
+            detenerGrabacion(true);
+        }
+    });
+
+    // Si la página se recargó o se cerró grabando, ofrecer continuar
+    // (después de que la página y el GPS arrancan).
+    window.addEventListener("load", () => setTimeout(recuperarGrabacion, 600));
+
+    function recuperarGrabacion() {
+        let datos = null;
+        try { datos = JSON.parse(localStorage.getItem(CLAVE_GRABACION) || "null"); } catch (e) { datos = null; }
+        if (!datos || !Array.isArray(datos.puntos) || !datos.puntos.length) {
+            grabBorrarLocal();
+            return;
+        }
+
+        grab.inicio = datos.inicio || Date.now();
+        grab.puntos = datos.puntos;
+        grabRedibujar();
+
+        const resumen = `${grab.puntos.length} puntos · ${formatearDistancia(grabLargo())}`;
+
+        if (confirm(`Hay una grabación de recorrido sin terminar (${resumen}).\n\nAceptar = seguir grabando.\nCancelar = terminarla ahora.`)) {
+            iniciarGrabacion(true);
+        } else if (confirm("¿Guardar lo grabado como trazo?\n\nAceptar = guardar.\nCancelar = descartar.")) {
+            detenerGrabacion(true);
+        } else {
+            detenerGrabacion(false);
+        }
+    }
+
+    // ==========================================================
     // MOSTRAR POSICIÓN DEL USUARIO
     // ==========================================================
 
@@ -4738,6 +5023,9 @@
 
         // V1.18: guía de la ruta iniciada (distancia, flecha, aviso de llegada).
         if (nav.activa) navActualizar();
+
+        // V1.23: grabación del recorrido real.
+        if (grab.activa) grabarPunto(latitude, longitude, accuracy);
     }
 
     // ==========================================================
@@ -4878,7 +5166,8 @@
 
         // V1.18: con una ruta iniciada no hay pausa por inactividad
         // (puedes demorarte en una casa sin que se apague el GPS).
-        if (nav.activa) {
+        // V1.23: grabando el recorrido tampoco se pausa.
+        if (nav.activa || grab.activa) {
             ultimoMovimientoTS = Date.now();
             return;
         }
@@ -5474,6 +5763,61 @@
 
         btnAbrirSheets.title = "Hoja " + (excelHoja.value || "?") +
             (haySeleccion ? " · Fila " + filaExcelSeleccionada.fila : "");
+    }
+
+    // ----------------------------------------------------------
+    // V1.23: BOTÓN "VISITADO" → COPIAR NOMBRE Y BUSCARLO EN EL SHEET
+    // ----------------------------------------------------------
+
+    function copiarTextoSilencioso(texto) {
+        const fallback = () => {
+            const ta = document.createElement("textarea");
+            ta.value = texto;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand("copy"); } catch (e) { /* sin portapapeles */ }
+            document.body.removeChild(ta);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(texto).catch(fallback);
+        } else {
+            fallback();
+        }
+    }
+
+    function buscarNombreEnSheet(nombre) {
+
+        const texto = String(nombre || "").trim();
+        if (!texto) return;
+
+        copiarTextoSilencioso(texto);
+
+        // Buscar por Nombre y pegar el nombre en el recuadro de búsqueda.
+        if (excelCampo.value !== "nombre") {
+            excelCampo.value = "nombre";
+            guardarLocal("gpsTrack.sheetCampo", "nombre");
+            aplicarModoBusqueda();
+        }
+
+        excelCodigo.value = texto;
+        clearTimeout(temporizadorBusqueda);
+
+        if (sheetConectado) {
+            buscarCodigoExcel();
+            mensajeExcel(`📋 "${texto}" copiado y buscado en el Sheet.`, "success");
+        } else {
+            mensajeExcel(`📋 Nombre copiado: "${texto}". Conecta el Sheet para buscarlo.`, "warning");
+        }
+    }
+
+    function mostrarPanelSheet() {
+        const panel = document.getElementById("excelPanel");
+        if (!panel) return;
+        panel.open = true;
+        setTimeout(() => panel.scrollIntoView({ behavior: "smooth", block: "start" }), 350);
     }
 
     // ----------------------------------------------------------
@@ -6404,11 +6748,12 @@
 
     document.addEventListener("visibilitychange", () => {
         if (nav.activa && document.visibilityState === "visible") pedirPantallaEncendida();
+        if (grab.activa && document.visibilityState === "visible") grabPedirPantalla();
     });
 
     // Con una ruta iniciada el navegador pregunta antes de cerrar o recargar.
     window.addEventListener("beforeunload", e => {
-        if (!nav.activa) return;
+        if (!nav.activa && !grab.activa) return;
         e.preventDefault();
         e.returnValue = "";
     });
