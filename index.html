@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<!-- GPS Track · versión V1.21 (funciona con Codigo.gs V1.19: ficha resumida, búsqueda por ID/Abonado/Documento/Nombre y clientes del Sheet en el mapa) -->
+<!-- GPS Track · versión V1.22 (funciona con Codigo.gs V1.19: al cargar CSV se limpia el buscador para que no oculte la lista; mensaje claro cuando no hay clientes pendientes) -->
 <title>Clientes + Mi ubicación GPS</title>
 
 <!-- Leaflet -->
@@ -1207,7 +1207,7 @@
 
     <div class="header">
 
-        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.21</small></h1>
+        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.22</small></h1>
 
         <p>
             Carga un CSV con columnas <strong>Nombre, lat, lon</strong> (puede tener también una columna
@@ -1226,7 +1226,7 @@
             <button class="btn tracking-on" id="btnToggleGPS">⏸️ Pausar GPS</button>
             <button class="btn secondary" id="btnReiniciarProgreso" title="Vuelve a dejar todos los clientes como pendientes">♻️ Reiniciar visitados</button>
             <div class="search-box">
-                <input type="text" id="buscador" placeholder="🔎 Buscar cliente por nombre o #ID...">
+                <input type="text" id="buscador" placeholder="🔎 Buscar cliente por nombre o #ID..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
             </div>
         </div>
 
@@ -1761,6 +1761,10 @@
 
         limpiarClientesAnteriores();
 
+        // V1.22: un CSV nuevo limpia el buscador, para que un texto que quedó
+        // de una búsqueda anterior no oculte la lista ("No se encontraron...").
+        buscadorInput.value = "";
+
         let invalidos = 0;
 
         for (let i = 1; i < filas.length; i++) {
@@ -2196,7 +2200,7 @@
             .sort((a, b) => (a.distancia ?? Infinity) - (b.distancia ?? Infinity));
 
         if (objetivos.length === 0) {
-            statusElement.textContent = "⚠️ No hay clientes pendientes válidos para calcular una ruta.";
+            statusElement.textContent = motivoSinPendientes("calcular la ruta");
             statusElement.className = "status warning";
             return;
         }
@@ -3035,6 +3039,20 @@
         guardarRutas();
     }
 
+    // V1.22: explica POR QUÉ no se puede armar una ruta (en vez del mensaje
+    // genérico de "coordenadas válidas"), distinguiendo los 3 casos reales:
+    // sin coordenadas, todos visitados, o el buscador los excluye.
+    function motivoSinPendientes(accion) {
+        const validos = clientes.filter(c => c.valido);
+        if (validos.length === 0)
+            return "⚠️ No hay clientes con coordenadas válidas para " + accion + ".";
+        const pendientes = validos.filter(c => !c.visitado);
+        if (pendientes.length === 0)
+            return "✅ Todos los clientes ya están marcados como visitados. Pulsa ♻️ Reiniciar visitados para volver a armar la ruta.";
+        const txt = (buscadorInput.value || "").trim();
+        return "🔎 Ningún cliente pendiente coincide con el buscador (\"" + txt + "\"). Borra el texto del buscador para incluirlos a todos.";
+    }
+
     function generarRutasSerpentina() {
 
         const radio = Math.max(30, parseFloat(document.getElementById("serpRadio").value) || 250);
@@ -3054,7 +3072,7 @@
         );
 
         if (objetivos.length === 0) {
-            statusElement.textContent = "⚠️ No hay clientes pendientes con coordenadas válidas para armar rutas.";
+            statusElement.textContent = motivoSinPendientes("armar rutas");
             statusElement.className = "status warning";
             return;
         }
@@ -3869,7 +3887,7 @@
         );
 
         if (!objetivos.length) {
-            statusElement.textContent = "⚠️ No hay clientes pendientes con coordenadas válidas para ordenar.";
+            statusElement.textContent = motivoSinPendientes("ordenar");
             statusElement.className = "status warning";
             return;
         }
