@@ -2,7 +2,7 @@
 
 Página web para recorrer y visitar clientes en terreno desde el celular: carga un CSV con coordenadas, muestra tu posición GPS en tiempo real, arma rutas de visita y permite guardar la ubicación de cada cliente directamente en Google Sheets.
 
-**Versión actual:** V1.23 · funciona con **Codigo.gs V1.19**
+**Versión actual:** V1.24 · funciona con **Codigo.gs V1.19**
 **Publicada en:** https://bragon34.github.io/gps-traffic-/
 
 ---
@@ -15,14 +15,16 @@ Página web para recorrer y visitar clientes en terreno desde el celular: carga 
 - Pausa automática del GPS tras 5 min sin movimiento (ahorro de batería) y botón para pausar/reanudar.
 - Botón **📋 Copiar lat, lon** de la ubicación actual.
 - **⛶ Ampliar mapa** a pantalla completa (el botón "atrás" del celular lo cierra).
+- **🔍 Ver todos** (al lado de *Ampliar mapa*): acerca el mapa para que entren todos los puntos visibles (clientes, paradas, clientes del Sheet y tu ubicación). Lo oculto no cuenta.
 - Carga de barrios desde **KML/KMZ** (cada barrio con su color).
 
 ### Clientes
 - Carga de **CSV** con columnas `Nombre, lat, lon` (los encabezados se detectan aunque varíen: `cliente`, `latitud`, `longitud`, `lng`...).
 - Cada cliente recibe un **#ID** (número de fila del CSV). El buscador acepta nombre o `#ID`.
 - Lista ordenada por distancia, con línea punteada desde tu posición a cada cliente pendiente.
-- **✅ Visitado (buscar en Sheet)** en la lista lateral: marca al cliente, cambia su pin a rojo, **copia su nombre** y lo busca en el panel de Google Sheets (*Buscar por: Nombre*). Si hay una sola coincidencia queda seleccionada: solo falta **📍 Usar mi GPS → ✅ Guardar**. Se puede deshacer o **♻️ Reiniciar visitados**.
-- En el aviso de llegada y en la navegación, **Visitado** sigue copiando tu ubicación (`lat, lon`) al portapapeles.
+- **📋 Visitado (copiar ubicación):** marca al cliente, copia tu ubicación al portapapeles y cambia su pin a rojo. Se puede deshacer o **♻️ Reiniciar visitados**.
+- **🔎 Buscar en Sheet** (al lado de Visitado/Deshacer): copia **solo el nombre** del cliente (ignora lo que venga después de un salto de línea, CHAR(10), como la dirección) y lo busca en el panel de Google Sheets (*Buscar por: Nombre*). No marca visitado. Si hay una sola coincidencia queda seleccionada: solo falta **📍 Usar mi GPS → ✅ Guardar**.
+- **🗑️ Borrar CSV cargado** (al lado de *Quitar rutas*): quita el CSV guardado, los visitados, las rutas y la navegación en curso. Los trazos y la conexión con Google Sheets se conservan.
 
 ### Rutas
 - **🧭 Ruta óptima:** orden de visita por calles reales (servidor OSRM gratuito, máx. 40 paradas).
@@ -154,12 +156,22 @@ Si cambias la página de dominio o de repositorio, estos datos no pasan a la nue
 
 ## 📜 Historial de versiones
 
+### V1.24 — Visitado y Buscar en Sheet separados, Ver todos y Borrar CSV
+
+**Archivos:** `index.html` (V1.24) + `Codigo.gs` V1.19 (sin cambios)
+
+- 📋 **Visitado** vuelve a copiar la ubicación; la búsqueda en el Sheet pasa a su propio botón **🔎 Buscar en Sheet**, que copia solo el nombre (hasta el primer salto de línea).
+- 🔍 Botón **Ver todos** junto a *Ampliar mapa*.
+- 🗑️ Botón **Borrar CSV cargado** junto a *Quitar rutas*.
+
+---
+
 ### V1.23 — Grabar recorrido GPS y Visitado que busca en el Sheet
 
 **Archivos:** `index.html` (V1.23) + `Codigo.gs` V1.19 (sin cambios)
 
 - ⏺️ **Grabar recorrido** en *Mis trazos*: el camino real se guarda como trazo para ajustar la ruta con **📍 Ordenar según mis trazos**.
-- ✅ El botón **Visitado** de la lista lateral ahora copia el **nombre** del cliente y lo busca en Google Sheets (antes copiaba la ubicación).
+- ✅ El botón **Visitado** de la lista lateral copiaba el **nombre** y lo buscaba en Google Sheets (en V1.24 se separó en su propio botón).
 
 ---
 
