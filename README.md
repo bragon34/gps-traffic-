@@ -2,7 +2,7 @@
 
 Página web para recorrer y visitar clientes en terreno desde el celular: carga un CSV con coordenadas, muestra tu posición GPS en tiempo real, arma rutas de visita y permite guardar la ubicación de cada cliente directamente en Google Sheets.
 
-**Versión actual:** V1.24 · funciona con **Codigo.gs V1.19**
+**Versión actual:** V1.25 · funciona con **Codigo.gs V1.19**
 **Publicada en:** https://bragon34.github.io/gps-traffic-/
 
 ---
@@ -155,6 +155,15 @@ Si cambias la página de dominio o de repositorio, estos datos no pasan a la nue
 ---
 
 ## 📜 Historial de versiones
+
+### V1.25 — Ruta óptima a pie arreglada
+
+**Archivos:** `index.html` (V1.25) + `Codigo.gs` V1.19 (sin cambios)
+
+- 🧭 **Ruta óptima** pedía al servidor una combinación que OSRM no admite (salida fija sin destino fijo) y el servidor a pie la rechazaba. Ahora calcula el orden con `/trip` y traza el camino con `/route`, así que en modo 🚶 *A pie* usa peatonales, escaleras y senderos.
+- ❌ Si falla, el mensaje dice el motivo y el modo (a pie / en carro).
+
+---
 
 ### V1.24 — Visitado y Buscar en Sheet separados, Ver todos y Borrar CSV
 
