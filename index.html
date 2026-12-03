@@ -465,6 +465,20 @@
         border-left: 4px solid var(--c);
     }
 
+    /* V1.25: cliente resaltado al tocar su punto en el mapa */
+    .client-item.resaltado-mapa {
+        background: #fff7ed;
+        border-color: #fdba74;
+        box-shadow: 0 0 0 2px #fb923c;
+        animation: pulso-resaltado 1.2s ease-out 2;
+    }
+
+    @keyframes pulso-resaltado {
+        0%   { box-shadow: 0 0 0 0 rgba(251, 146, 60, 0.7); }
+        70%  { box-shadow: 0 0 0 8px rgba(251, 146, 60, 0); }
+        100% { box-shadow: 0 0 0 2px #fb923c; }
+    }
+
     .barra-lista-rutas {
         display: flex;
         gap: 6px;
@@ -4347,6 +4361,27 @@
             `<small>Toca el mapa para agregar · arrastra para mover · toca un punto para borrarlo</small>`;
     }
 
+    // V1.25: al tocar el punto de un cliente en el mapa, se resalta en la lista
+    // y se desplaza a la vista. Si hay búsqueda o ruta activa que lo oculta de
+    // la lista, no hay fila que resaltar (se ignora sin error).
+    function resaltarClienteEnLista(c) {
+
+        if (!c) return;
+
+        clientListElement
+            .querySelectorAll(".client-item.resaltado-mapa")
+            .forEach(el => el.classList.remove("resaltado-mapa"));
+
+        const item = clientListElement.querySelector(
+            `.client-item[data-id="${c.uid}"]`
+        );
+
+        if (!item) return;
+
+        item.classList.add("resaltado-mapa");
+        item.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
     // Mientras dibujas, tocar un barrio u otra línea no abre su ventanita.
     map.on("popupopen", e => {
 
@@ -4357,7 +4392,10 @@
 
         // Al abrir un cliente, su lista de trazos se actualiza (por si creaste o renombraste trazos).
         const c = clientes.find(x => x.marker && x.marker === e.popup._source);
-        if (c) e.popup.setContent(popupCliente(c));
+        if (c) {
+            e.popup.setContent(popupCliente(c));
+            resaltarClienteEnLista(c);
+        }
     });
 
     map.on("click", e => {
@@ -5365,7 +5403,7 @@
     const btnUsarMiGPS = document.getElementById("btnUsarMiGPS");
     const btnGuardarAA = document.getElementById("btnGuardarAA");
 
-    const VERSION_PAGINA = "V1.19";      // versión de Codigo.gs con la que trabaja esta página
+    const VERSION_PAGINA = "V1.25";      // versión de Codigo.gs con la que trabaja esta página
 
     // V1.20: columnas que usa el Sheet conectado (las informa Codigo.gs V1.18 al conectar).
     // Las de abajo son las de los scripts anteriores (V1.17), por si se conecta uno viejo.
