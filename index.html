@@ -7,6 +7,11 @@
 <!-- GPS Track · versión V1.25 (Ruta óptima arreglada: trip con salida fija ya no falla y usa el servidor a pie) · V1.24 (Visitado y Buscar en Sheet separados; botón Ver todos; botón Borrar CSV) · V1.23 (grabar recorrido GPS como trazo; botón Visitado busca el nombre en el Sheet) · V1.22 (funciona con Codigo.gs V1.19: al cargar CSV se limpia el buscador para que no oculte la lista; mensaje claro cuando no hay clientes pendientes) -->
 <title>Clientes + Mi ubicación GPS</title>
 
+<!-- V1.25: ícono de la app (pin de ubicación GPS), inline sin archivos extra -->
+<meta name="theme-color" content="#4f46e5">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%234f46e5'/><path d='M32 13c-8.3 0-15 6.5-15 14.6 0 10.9 15 23.4 15 23.4s15-12.5 15-23.4C47 19.5 40.3 13 32 13z' fill='%23ffffff'/><circle cx='32' cy='27.6' r='6.2' fill='%234f46e5'/></svg>">
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%234f46e5'/><path d='M32 13c-8.3 0-15 6.5-15 14.6 0 10.9 15 23.4 15 23.4s15-12.5 15-23.4C47 19.5 40.3 13 32 13z' fill='%23ffffff'/><circle cx='32' cy='27.6' r='6.2' fill='%234f46e5'/></svg>">
+
 <!-- Leaflet -->
 <link
     rel="stylesheet"
@@ -270,6 +275,16 @@
 
     .btn-visitar:hover {
         background: #4338ca;
+    }
+
+    /* V1.25: botón independiente para copiar la ubicación */
+    .btn-copiar {
+        background: #f97316;
+        color: white;
+    }
+
+    .btn-copiar:hover {
+        background: #ea580c;
     }
 
     .btn-buscar-sheet {
@@ -2475,15 +2490,8 @@
 
         if (!cliente || cliente.visitado) return false;
 
-        if (userLat === null || userLon === null) {
-            const seguir = confirm(
-                "No hay señal GPS: no se puede copiar la ubicación.\n\n" +
-                `¿Marcar #${cliente.uid} ${cliente.nombre} como visitado de todos modos?`
-            );
-            if (!seguir) return false;
-        } else {
-            copiarUbicacionActual();
-        }
+        // V1.25: marcar visitado ya NO copia la ubicación (eso pasó a su propio
+        // botón 📋 Copiar ubicación). Marcar visitado no requiere señal GPS.
 
         cliente.visitado = true;
         actualizarIconoParada(cliente);
@@ -2592,7 +2600,10 @@
                     : `
                         <div class="client-actions">
                             <button class="btn-mini btn-visitar" data-id="${c.uid}" data-accion="visitar">
-                                📋 Visitado (copiar ubicación)
+                                ✅ Visitado
+                            </button>
+                            <button class="btn-mini btn-copiar" data-id="${c.uid}" data-accion="copiar">
+                                📋 Copiar ubicación
                             </button>
                             <button class="btn-mini btn-buscar-sheet" data-id="${c.uid}" data-accion="sheet">
                                 🔎 Buscar en Sheet
@@ -2662,8 +2673,10 @@
                 if (accion === "visitar") {
                     const ruta = cliente.rutaSerp;
                     // Navegando, el mapa ya sigue tu posición y la siguiente parada.
-                    // Navegando, el mapa ya sigue tu posición y la siguiente parada.
                     if (marcarVisitado(cliente) && !nav.activa) enfocarSiguientePendiente(ruta);
+                } else if (accion === "copiar") {
+                    // V1.25: copiar ubicación quedó en su propio botón (no marca visitado).
+                    copiarUbicacionActual();
                 } else if (accion === "sheet") {
                     // V1.24: solo copia el nombre y lo busca en el Sheet (no marca visitado).
                     buscarNombreEnSheet(cliente.nombre);
