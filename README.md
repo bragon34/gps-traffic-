@@ -2,7 +2,7 @@
 
 Página web para recorrer y visitar clientes en terreno desde el celular: carga un CSV con coordenadas, muestra tu posición GPS en tiempo real, arma rutas de visita y permite guardar la ubicación de cada cliente directamente en Google Sheets.
 
-**Versión actual:** V1.25 · funciona con **Codigo.gs V1.19**
+**Versión actual:** V1.28 · funciona con **Codigo.gs V1.19**
 **Publicada en:** https://bragon34.github.io/gps-traffic-/
 
 ---
@@ -32,6 +32,7 @@ Página web para recorrer y visitar clientes en terreno desde el celular: carga 
 - **✏️ Mis trazos:** dibujas a mano por dónde caminas y los clientes se ordenan según el trazo. Se pueden reordenar, invertir, editar, guardar con nombre y exportar/importar en KML. También se puede asignar un cliente a un trazo a mano desde su marcador.
 - **⏺️ Grabar recorrido:** graba con el GPS por donde caminas de verdad y, al detener, lo guarda como un trazo más ("Recorrido dd/mm hh:mm"), listo para editar y usar con **📍 Ordenar según mis trazos**. Ignora lecturas con precisión peor que 30 m y puntos a menos de 5 m del anterior, y simplifica la línea al guardar. Mientras graba mantiene la pantalla encendida y no pausa el GPS; si la página se recarga, ofrece continuar la grabación.
 - Cada ruta se puede ocultar, ver sola, **🛣️ trazar por calles** o abrir en **Google Maps** (siguientes 10 paradas).
+- **⏭️ Al final** (en cada cliente de una ruta, junto a *Visitado / Copiar ubicación / Buscar en Sheet*): si por un imprevisto hay que saltar un cliente, lo manda al final de su ruta y **renumera la serpentina** (paradas, orden y distancia) sin rehacerla.
 - **Recorrido:** 🚶 a pie (incluye peatonales y escaleras) o 🚗 en carro/moto.
 
 ### Navegación (▶ Iniciar ruta)
@@ -46,10 +47,10 @@ Cargar el **mismo** CSV conserva los visitados; un CSV **distinto** empieza de c
 
 ### Google Sheets
 Panel **📗 Actualizar GPS en Google Sheets** (hoja **DIGICABLE_FULL**):
-1. **Buscar cliente** por **ID (A)**, **Abonado (B)**, **Documento (C)** o **Nombre (D)**, filas 2 a 9999.
+1. **Buscar cliente** por **ID (A)**, **Abonado (B)**, **Documento (C)** o **Nombre (D)**, filas 2 a 9999. El botón **✖ Limpiar** vacía el recuadro y los resultados (y quita la marca de *Ver en el mapa*) para empezar otra búsqueda.
 2. La **ficha** muestra solo los datos importantes: ID, Abonado, Documento, Nombre, Fecha Contrato, Estatus, Saldo, Suscripción, Precinto, Teléfono, Barrio, Dirección y GPS. Los vacíos salen como **N/A**.
 3. Escribe `lat, lon` en la **columna del GPS (O)** de esa fila. Antes verifica que la fila siga teniendo el mismo documento y que la celda no tenga fórmula; después relee la celda para confirmar.
-4. **📍 Ver en el mapa** en cada resultado con GPS: centra el mapa en ese cliente.
+4. **📍 Ver en el mapa** en cada resultado con GPS: centra el mapa en ese cliente. Es un interruptor: al volver a tocarlo (**🙈 Ocultar del mapa**) quita la marca; si tocas otro resultado, la marca salta a ese.
 5. **🗺️ Ver clientes en el mapa:** pinta todos los clientes con GPS, con un color por estatus (ACTIVO verde, CORTADO rojo, y un color distinto para cada uno de los demás). La leyenda muestra el **total**, cuántos tienen **GPS** y cuántos **no**, y permite mostrar u ocultar cada estatus. Solo lectura.
 6. **📱 Abrir en app Sheets** abre el archivo en la app (Android) o en otra pestaña.
 
@@ -155,6 +156,24 @@ Si cambias la página de dominio o de repositorio, estos datos no pasan a la nue
 ---
 
 ## 📜 Historial de versiones
+
+### V1.28 — Limpiar búsqueda, "Ver en el mapa" que alterna y mover al final de la ruta
+
+**Archivos:** `index.html` (V1.28) + `Codigo.gs` V1.19 (sin cambios)
+
+- ✖ Botón **Limpiar** en la búsqueda del Sheet: vacía el recuadro, los resultados y la selección, y quita la marca de *Ver en el mapa*.
+- 📍 **Ver en el mapa** ahora es un interruptor: al tocarlo muestra la marca (**🙈 Ocultar del mapa**) y al volver a tocarlo la quita; tocar otro resultado mueve la marca a ese.
+- ⏭️ Botón **Al final** en cada cliente de una ruta (junto a *Visitado*): lo manda al final de su ruta serpentina y la renumera. Útil para saltar un cliente por un imprevisto sin rehacer la ruta.
+
+---
+
+### V1.27 — Tocar una marca resalta su cliente en la lista
+
+**Archivos:** `index.html` (V1.27) + `Codigo.gs` V1.19 (sin cambios)
+
+- 👆 Al tocar la marca de un cliente en el mapa, su fila se resalta en la lista y se desplaza a la vista, de inmediato (sin depender del globo). Si estaba oculto por una búsqueda, se limpia el buscador para poder mostrarlo.
+
+---
 
 ### V1.25 — Ruta óptima a pie arreglada
 

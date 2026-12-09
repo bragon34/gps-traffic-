@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<!-- GPS Track · versión V1.27 (al tocar una marca en el mapa se resalta su cliente en la lista, directo) · V1.25 (Ruta óptima arreglada: trip con salida fija ya no falla y usa el servidor a pie) · V1.24 (Visitado y Buscar en Sheet separados; botón Ver todos; botón Borrar CSV) · V1.23 (grabar recorrido GPS como trazo; botón Visitado busca el nombre en el Sheet) · V1.22 (funciona con Codigo.gs V1.19: al cargar CSV se limpia el buscador para que no oculte la lista; mensaje claro cuando no hay clientes pendientes) -->
+<!-- GPS Track · versión V1.28 (botón ✖ Limpiar en la búsqueda del Sheet; "Ver en el mapa" ahora alterna mostrar/ocultar la marca; botón ⏭️ Al final mueve un cliente al final de su ruta serpentina y la renumera) · V1.27 (al tocar una marca en el mapa se resalta su cliente en la lista, directo) · V1.25 (Ruta óptima arreglada: trip con salida fija ya no falla y usa el servidor a pie) · V1.24 (Visitado y Buscar en Sheet separados; botón Ver todos; botón Borrar CSV) · V1.23 (grabar recorrido GPS como trazo; botón Visitado busca el nombre en el Sheet) · V1.22 (funciona con Codigo.gs V1.19: al cargar CSV se limpia el buscador para que no oculte la lista; mensaje claro cuando no hay clientes pendientes) -->
 <title>Clientes + Mi ubicación GPS</title>
 
 <!-- V1.25: ícono de la app (pin de ubicación GPS), inline sin archivos extra -->
@@ -305,6 +305,23 @@
         background: #e2e8f0;
     }
 
+    /* V1.28: mover un cliente al final de su ruta serpentina */
+    .btn-mover-final {
+        background: #7c3aed;
+        color: white;
+    }
+
+    .btn-mover-final:hover {
+        background: #6d28d9;
+    }
+
+    /* V1.28: botón para limpiar la búsqueda del Sheet */
+    .modo-busqueda .btn-limpiar-busqueda {
+        flex: 0 0 auto;
+        width: auto !important;
+        padding: 9px 12px;
+    }
+
     .empty-hint {
         color: #94a3b8;
         font-size: 13px;
@@ -482,16 +499,16 @@
 
     /* V1.25: cliente resaltado al tocar su punto en el mapa */
     .client-item.resaltado-mapa {
-        background: #fee2e2;
-        border-color: #dc2626;
-        box-shadow: 0 0 0 3px #dc2626;
-        animation: pulso-resaltado 1.9s ease-out 8;
+        background: #fff7ed;
+        border-color: #fdba74;
+        box-shadow: 0 0 0 2px #fb923c;
+        animation: pulso-resaltado 1.2s ease-out 2;
     }
 
     @keyframes pulso-resaltado {
-        0%   { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.8); }
-        70%  { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
-        100% { box-shadow: 0 0 0 3px #dc2626; }
+        0%   { box-shadow: 0 0 0 0 rgba(251, 146, 60, 0.7); }
+        70%  { box-shadow: 0 0 0 8px rgba(251, 146, 60, 0); }
+        100% { box-shadow: 0 0 0 2px #fb923c; }
     }
 
     .barra-lista-rutas {
@@ -1281,7 +1298,7 @@
 
     <div class="header">
 
-        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.27</small></h1>
+        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.28</small></h1>
 
         <p>
             Carga un CSV con columnas <strong>Nombre, lat, lon</strong> (puede tener también una columna
@@ -1438,6 +1455,7 @@
                                 <option value="nombre" id="optNombre">Nombre (D)</option>
                             </select>
                             <input type="text" id="excelCodigo" placeholder="Escribe el código y presiona Enter" disabled>
+                            <button class="btn secondary btn-limpiar-busqueda" id="btnLimpiarBusquedaSheet" type="button" title="Limpiar la búsqueda y los resultados" disabled>✖ Limpiar</button>
                         </div>
                     </div>
                 </div>
@@ -2612,6 +2630,10 @@
                             <button class="btn-mini btn-buscar-sheet" data-id="${c.uid}" data-accion="sheet">
                                 🔎 Buscar en Sheet
                             </button>
+                            ${c.rutaSerp ? `
+                            <button class="btn-mini btn-mover-final" data-id="${c.uid}" data-accion="final" title="Mover este cliente al final de ${escapeHTML(c.rutaSerp.nombre)} y renumerar">
+                                ⏭️ Al final
+                            </button>` : ""}
                         </div>
                     `;
 
@@ -2687,6 +2709,9 @@
                     mostrarPanelSheet();
                 } else if (accion === "deshacer") {
                     desmarcarVisitado(cliente);
+                } else if (accion === "final") {
+                    // V1.28: mover el cliente al final de su ruta y renumerar la serpentina.
+                    moverClienteAlFinal(cliente);
                 }
             });
         });
@@ -3163,6 +3188,7 @@
         serp.rutas = rutas;
         serp.activa = true;
         serp.modo = modo;
+        serp.hayGPS = hayGPS;   // V1.28: se recuerda para poder redibujar al reordenar
         rutaCalculada = true;
 
         // Con rutas por trazo, los trazos se ven como parte de cada ruta
@@ -3178,6 +3204,67 @@
         actualizarDistanciasYLineas();
         renderizarListaClientes();
         guardarRutas();
+    }
+
+    // V1.28: renumera todas las rutas serpentina (parada, orden global y metros)
+    // después de reordenar sus clientes.
+    function renumerarRutasSerp() {
+
+        let ordenGlobal = 0;
+
+        serp.rutas.forEach(r => {
+
+            r.metros = 0;
+
+            r.clientes.forEach((c, k) => {
+                c.paradaSerp = k + 1;
+                c.ordenRuta = ordenGlobal++;
+                if (k > 0) {
+                    const prev = r.clientes[k - 1];
+                    r.metros += calcularDistanciaMetros(prev.lat, prev.lon, c.lat, c.lon);
+                }
+            });
+
+            // En un trazo, lo que se camina es el propio trazo (no cambia al reordenar).
+            if (r.tipo === "trazo") r.metros = largoTrazo(r.trazo);
+        });
+    }
+
+    // V1.28: si por un imprevisto hay que saltar un cliente, se envía al final
+    // de su ruta y la serpentina se vuelve a numerar.
+    function moverClienteAlFinal(cliente) {
+
+        const r = cliente && cliente.rutaSerp;
+        if (!r) return;
+
+        const idx = r.clientes.indexOf(cliente);
+        if (idx < 0) return;
+
+        if (idx === r.clientes.length - 1) {
+            statusElement.textContent = `"${cliente.nombre}" ya es la última parada de ${r.nombre}.`;
+            statusElement.className = "status";
+            return;
+        }
+
+        // Sacarlo de su posición y ponerlo al final de la misma ruta.
+        r.clientes.splice(idx, 1);
+        r.clientes.push(cliente);
+
+        renumerarRutasSerp();
+
+        // Redibujar la línea de las rutas con el nuevo orden y actualizar iconos.
+        dibujarRutasSerpentina(serp.hayGPS);
+        actualizarDistanciasYLineas();
+        renderizarResumenRutas();
+        renderizarListaClientes();
+        guardarRutas();
+
+        // Si se está navegando esta ruta, recalcular la siguiente parada.
+        if (nav.activa && nav.ruta === r) navActualizar();
+
+        statusElement.textContent =
+            `⏭️ "${cliente.nombre}" movido al final de ${r.nombre} (ahora parada ${cliente.paradaSerp}).`;
+        statusElement.className = "status success";
     }
 
     // V1.22: explica POR QUÉ no se puede armar una ruta (en vez del mensaje
@@ -5429,6 +5516,19 @@
     const excelGPS = document.getElementById("excelGPS");
     const btnUsarMiGPS = document.getElementById("btnUsarMiGPS");
     const btnGuardarAA = document.getElementById("btnGuardarAA");
+    const btnLimpiarBusquedaSheet = document.getElementById("btnLimpiarBusquedaSheet");
+
+    // V1.28: limpiar el recuadro de búsqueda del Sheet y sus resultados.
+    btnLimpiarBusquedaSheet.addEventListener("click", () => {
+        clearTimeout(temporizadorBusqueda);
+        excelCodigo.value = "";
+        excelResultados.innerHTML = "";
+        ultimosResultadosExcel = [];
+        filaExcelSeleccionada = null;
+        ocultarResaltado();          // también quita el marcador "Ver en el mapa"
+        actualizarEstadoExcel();
+        if (!excelCodigo.disabled) excelCodigo.focus();
+    });
 
     const VERSION_PAGINA = "V1.19";      // versión de Codigo.gs con la que trabaja esta página
 
@@ -5575,6 +5675,7 @@
             excelHoja.disabled = false;
             excelCodigo.disabled = false;
             excelCampo.disabled = false;
+            btnLimpiarBusquedaSheet.disabled = false;
 
             versionScript = r.version || "";
             if (versionScript === VERSION_PAGINA) {
@@ -5682,9 +5783,11 @@
         excelHoja.disabled = true;
         excelCodigo.disabled = true;
         excelCampo.disabled = true;
+        btnLimpiarBusquedaSheet.disabled = true;
         excelCodigo.value = "";
         datosArchivoSheet = { url: "", gids: {} };
         if (puntosSheet.visible) ocultarPuntosSheet();
+        ocultarResaltado();
 
         mostrarConfigSheet(true);
         actualizarEstadoExcel();
@@ -5839,7 +5942,14 @@
         excelResultados.querySelectorAll(".btn-ver-mapa-fila").forEach(b => {
             b.addEventListener("click", (e) => {
                 e.stopPropagation();
-                mostrarClienteEnMapa(leerGpsTexto(b.dataset.gps), b.dataset.nombre);
+                const ll = leerGpsTexto(b.dataset.gps);
+                if (!ll) return;
+                // V1.28: si este mismo botón ya mostró el punto, al volver a tocarlo se oculta.
+                if (puntosSheet.resaltadoBtn === b) {
+                    ocultarResaltado();
+                    return;
+                }
+                mostrarClienteEnMapa(ll, b.dataset.nombre, b);
             });
         });
 
@@ -6122,7 +6232,8 @@
         datos: null,           // respuesta del script
         renderer: L.canvas({ padding: 0.5 }),
         leyenda: null,
-        resaltado: null        // marcador del cliente buscado
+        resaltado: null,       // marcador del cliente buscado
+        resaltadoBtn: null     // V1.28: botón "Ver en el mapa" que lo mostró (para alternar)
     };
 
     const btnVerPuntosSheet = document.getElementById("btnVerPuntosSheet");
@@ -6293,13 +6404,32 @@
     // Al cambiar de hoja, los puntos de la anterior se quitan.
     excelHoja.addEventListener("change", () => { if (puntosSheet.visible) ocultarPuntosSheet(); });
 
+    // V1.28: quita el marcador del cliente buscado y restablece su botón.
+    function ocultarResaltado() {
+        if (puntosSheet.resaltado) {
+            map.removeLayer(puntosSheet.resaltado);
+            puntosSheet.resaltado = null;
+        }
+        if (puntosSheet.resaltadoBtn) {
+            puntosSheet.resaltadoBtn.textContent = "📍 Ver en el mapa";
+            puntosSheet.resaltadoBtn = null;
+        }
+    }
+
     // Centrar el mapa en el GPS de un cliente encontrado en la búsqueda.
-    function mostrarClienteEnMapa(ll, nombre) {
+    // V1.28: recuerda el botón que lo mostró para poder alternar (mostrar / ocultar).
+    function mostrarClienteEnMapa(ll, nombre, boton) {
         if (!ll) return;
         if (puntosSheet.resaltado) map.removeLayer(puntosSheet.resaltado);
+        // Si otro botón tenía el marcador, se devuelve su texto original.
+        if (puntosSheet.resaltadoBtn && puntosSheet.resaltadoBtn !== boton) {
+            puntosSheet.resaltadoBtn.textContent = "📍 Ver en el mapa";
+        }
         puntosSheet.resaltado = L.circleMarker(ll, {
             radius: 11, color: "#111827", weight: 3, fillColor: "#facc15", fillOpacity: 0.95
         }).bindPopup(`<b>👤 ${escapeHTML(nombre || "Cliente")}</b>GPS: ${ll[0].toFixed(7)}, ${ll[1].toFixed(7)}`).addTo(map);
+        puntosSheet.resaltadoBtn = boton || null;
+        if (boton) boton.textContent = "🙈 Ocultar del mapa";
         map.setView(ll, 18);
         puntosSheet.resaltado.openPopup();
         document.getElementById("map").scrollIntoView({ behavior: "smooth", block: "center" });
