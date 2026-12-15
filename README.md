@@ -2,7 +2,7 @@
 
 Página web para recorrer y visitar clientes en terreno desde el celular: carga un CSV con coordenadas, muestra tu posición GPS en tiempo real, arma rutas de visita y permite guardar la ubicación de cada cliente directamente en Google Sheets.
 
-**Versión actual:** V1.28 · funciona con **Codigo.gs V1.19**
+**Versión actual:** V1.29 · funciona con **Codigo.gs V1.19**
 **Publicada en:** https://bragon34.github.io/gps-traffic-/
 
 ---
@@ -22,6 +22,7 @@ Página web para recorrer y visitar clientes en terreno desde el celular: carga 
 - Carga de **CSV** con columnas `Nombre, lat, lon` (los encabezados se detectan aunque varíen: `cliente`, `latitud`, `longitud`, `lng`...).
 - Cada cliente recibe un **#ID** (número de fila del CSV). El buscador acepta nombre o `#ID`.
 - Lista ordenada por distancia, con línea punteada desde tu posición a cada cliente pendiente.
+- **Resaltar en la lista:** al tocar la marca de un cliente en el mapa, su fila se resalta y **queda fija** hasta que selecciones otro cliente (no se borra con las actualizaciones del GPS).
 - **📋 Visitado (copiar ubicación):** marca al cliente, copia tu ubicación al portapapeles y cambia su pin a rojo. Se puede deshacer o **♻️ Reiniciar visitados**.
 - **🔎 Buscar en Sheet** (al lado de Visitado/Deshacer): copia **solo el nombre** del cliente (ignora lo que venga después de un salto de línea, CHAR(10), como la dirección) y lo busca en el panel de Google Sheets (*Buscar por: Nombre*). No marca visitado. Si hay una sola coincidencia queda seleccionada: solo falta **📍 Usar mi GPS → ✅ Guardar**.
 - **🗑️ Borrar CSV cargado** (al lado de *Quitar rutas*): quita el CSV guardado, los visitados, las rutas y la navegación en curso. Los trazos y la conexión con Google Sheets se conservan.
@@ -156,6 +157,16 @@ Si cambias la página de dominio o de repositorio, estos datos no pasan a la nue
 ---
 
 ## 📜 Historial de versiones
+
+### V1.29 — El resaltado del cliente en la lista queda fijo
+
+**Archivos:** `index.html` (V1.29) + `Codigo.gs` V1.19 (sin cambios)
+
+- 👆 Arreglado el resaltado al tocar una marca en el mapa: antes "a veces sí, a veces no" porque cada lectura del GPS vuelve a dibujar la lista y borraba la marca. Ahora se guarda el cliente resaltado y se vuelve a aplicar en cada repintado, así que **queda fijo hasta que selecciones otro**.
+- ✨ El pulso naranja de aviso aparece solo al momento de seleccionar (ya no parpadea en cada actualización).
+- 🔄 El resaltado se borra al cargar otro CSV (los #ID son números de fila y se reutilizan).
+
+---
 
 ### V1.28 — Limpiar búsqueda, "Ver en el mapa" que alterna y mover al final de la ruta
 

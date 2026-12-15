@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<!-- GPS Track · versión V1.28 (botón ✖ Limpiar en la búsqueda del Sheet; "Ver en el mapa" ahora alterna mostrar/ocultar la marca; botón ⏭️ Al final mueve un cliente al final de su ruta serpentina y la renumera) · V1.27 (al tocar una marca en el mapa se resalta su cliente en la lista, directo) · V1.25 (Ruta óptima arreglada: trip con salida fija ya no falla y usa el servidor a pie) · V1.24 (Visitado y Buscar en Sheet separados; botón Ver todos; botón Borrar CSV) · V1.23 (grabar recorrido GPS como trazo; botón Visitado busca el nombre en el Sheet) · V1.22 (funciona con Codigo.gs V1.19: al cargar CSV se limpia el buscador para que no oculte la lista; mensaje claro cuando no hay clientes pendientes) -->
+<!-- GPS Track · versión V1.29 (el resaltado del cliente en la lista ahora queda FIJO hasta seleccionar otro: ya no se borraba en cada lectura del GPS) · V1.28 (botón ✖ Limpiar en la búsqueda del Sheet; "Ver en el mapa" ahora alterna mostrar/ocultar la marca; botón ⏭️ Al final mueve un cliente al final de su ruta serpentina y la renumera) · V1.27 (al tocar una marca en el mapa se resalta su cliente en la lista, directo) · V1.25 (Ruta óptima arreglada: trip con salida fija ya no falla y usa el servidor a pie) · V1.24 (Visitado y Buscar en Sheet separados; botón Ver todos; botón Borrar CSV) · V1.23 (grabar recorrido GPS como trazo; botón Visitado busca el nombre en el Sheet) · V1.22 (funciona con Codigo.gs V1.19: al cargar CSV se limpia el buscador para que no oculte la lista; mensaje claro cuando no hay clientes pendientes) -->
 <title>Clientes + Mi ubicación GPS</title>
 
 <!-- V1.25: ícono de la app (pin de ubicación GPS), inline sin archivos extra -->
@@ -497,11 +497,16 @@
         border-left: 4px solid var(--c);
     }
 
-    /* V1.25: cliente resaltado al tocar su punto en el mapa */
+    /* V1.25/V1.29: cliente resaltado al tocar su punto en el mapa.
+       El resaltado queda FIJO (no se anima solo); el pulso de aviso se
+       muestra solo en el momento de seleccionar, con la clase .pulsar. */
     .client-item.resaltado-mapa {
         background: #fff7ed;
         border-color: #fdba74;
         box-shadow: 0 0 0 2px #fb923c;
+    }
+
+    .client-item.resaltado-mapa.pulsar {
         animation: pulso-resaltado 1.2s ease-out 2;
     }
 
@@ -1298,7 +1303,7 @@
 
     <div class="header">
 
-        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.28</small></h1>
+        <h1>📍 Clientes + Mi ubicación GPS <small style="font-size:12px; color:#94a3b8; font-weight:normal">V1.29</small></h1>
 
         <p>
             Carga un CSV con columnas <strong>Nombre, lat, lon</strong> (puede tener también una columna
@@ -1637,6 +1642,10 @@
     // Cada cliente: { nombre, lat, lon, valido, marker, linea, distancia, ordenRuta }
     let clientes = [];
 
+    // V1.29: uid del cliente resaltado en la lista. Queda fijo (sobrevive a los
+    // repintados del GPS) hasta que se seleccione otro cliente.
+    let uidResaltado = null;
+
     // Capa del KML de barrios cargado (se reemplaza si se carga otro).
     let capaKML = null;
 
@@ -1821,6 +1830,10 @@
         });
 
         clientes = [];
+
+        // V1.29: los uid son números de fila y se reutilizan; se borra el
+        // resaltado para no marcar un cliente distinto del nuevo CSV.
+        uidResaltado = null;
 
         // Un nuevo CSV invalida cualquier ruta óptima calculada previamente.
         if (lineaRutaOptima) {
@@ -2641,8 +2654,11 @@
                     ? ` en-ruta" style="--c:${c.rutaSerp.color}`
                     : "";
 
+                // V1.29: resaltado fijo del cliente seleccionado desde el mapa.
+                const claseResaltado = c.uid === uidResaltado ? " resaltado-mapa" : "";
+
                 return `
-                    <div class="client-item${claseVisitado}${estiloRuta}" data-id="${c.uid}">
+                    <div class="client-item${claseVisitado}${claseResaltado}${estiloRuta}" data-id="${c.uid}">
                         <div class="name"><span class="client-id">#${c.uid}</span> ${c.visitado ? "✅" : "👤"} ${escapeHTML(c.nombre)}</div>
                         <div class="dist">${c.visitado ? "Visitado" : numeroParada + distTexto}</div>
                         ${acciones}
@@ -4472,27 +4488,30 @@
 
         if (!c) return;
 
-        let item = clientListElement.querySelector(
+        // V1.29: el resaltado queda FIJO hasta seleccionar otro cliente.
+        // Se guarda el uid y se repinta la lista: así la clase se aplica por
+        // la vía normal y ya no se borra en cada lectura del GPS (antes el
+        // repintado quitaba la marca y por eso "a veces sí, a veces no").
+        uidResaltado = c.uid;
+
+        // Si está oculto por una búsqueda, se limpia el buscador para mostrarlo.
+        if (buscadorInput.value.trim() !== "" &&
+            !clientListElement.querySelector(`.client-item[data-id="${c.uid}"]`)) {
+            buscadorInput.value = "";
+        }
+
+        renderizarListaClientes();
+
+        const item = clientListElement.querySelector(
             `.client-item[data-id="${c.uid}"]`
         );
 
-        // V1.27: si el cliente está oculto por un filtro de búsqueda, se limpia
-        // el buscador y se vuelve a dibujar la lista para poder mostrarlo.
-        if (!item && buscadorInput.value.trim() !== "") {
-            buscadorInput.value = "";
-            renderizarListaClientes();
-            item = clientListElement.querySelector(
-                `.client-item[data-id="${c.uid}"]`
-            );
-        }
-
-        clientListElement
-            .querySelectorAll(".client-item.resaltado-mapa")
-            .forEach(el => el.classList.remove("resaltado-mapa"));
-
         if (!item) return;
 
-        item.classList.add("resaltado-mapa");
+        // Pulso de aviso solo en el momento de seleccionar (no en cada refresco).
+        item.classList.add("pulsar");
+        item.addEventListener("animationend", () => item.classList.remove("pulsar"), { once: true });
+
         item.scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
